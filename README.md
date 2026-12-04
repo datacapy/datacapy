@@ -1,6 +1,9 @@
 <!-- cspell:ignore elemMatch -->
 <p align="center">
-  <img src="asset/datacapy.png" alt="DataCapy: a capybara resting on curly and square brackets" width="420">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="asset/datacapy-logo/datacapy-logo-full-dark.png">
+    <img src="asset/datacapy-logo/datacapy-logo-full.png" alt="DataCapy logo: a capybara's head beside the name" width="420">
+  </picture>
 </p>
 
 # DataCapy
