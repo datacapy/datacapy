@@ -67,7 +67,8 @@ When no matching document is found, the insert document is assembled as:
 
 Scalar equality fields from the filter (e.g. `{ currency: 'EUR' }`) are included
 so the new document matches the filter. Complex filter operators (e.g.
-`{ amount: { $gt: 10 } }`) are skipped.
+`{ amount: { $gt: 10 } }`) are skipped, as are logical operators (`$or`, `$and`)
+and any conditions inside them.
 
 ## Data-source behaviour
 

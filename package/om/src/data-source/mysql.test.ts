@@ -1195,4 +1195,36 @@ describe('DataSourceMysql', () => {
       expectChecksOnOwnTable()
     })
   })
+
+  describe('upsert insert document with logical operators in the filter', () => {
+    it.each([
+      ['upsertOne', '$or'],
+      ['upsertOne', '$and'],
+      ['upsertMany', '$or'],
+      ['upsertMany', '$and'],
+    ] as const)(
+      '%s leaves %s out of the new document',
+      async (method, operator) => {
+        jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
+        jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
+        mockQuery
+          .mockResolvedValueOnce([{ affectedRows: 0 }])
+          .mockResolvedValueOnce([{ affectedRows: 1, insertId: 1 }])
+
+        await dataSource[method](
+          'users',
+          { email: 'a@b.com', [operator]: [{ tag: 'a' }] },
+          { $set: { name: 'Alice' } }
+        )
+
+        const insertCall = mockQuery.mock.calls.find((c) =>
+          (c[0] as string).trim().toUpperCase().startsWith('INSERT')
+        )
+        expect(JSON.parse(insertCall[1][0])).toEqual({
+          email: 'a@b.com',
+          name: 'Alice',
+        })
+      }
+    )
+  })
 })

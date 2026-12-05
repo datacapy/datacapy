@@ -650,6 +650,8 @@ export class DataSourceRedis implements DataSourceInterface {
   private _extractEqualityFields(filter: QuerySelection): Record<string, any> {
     const doc: Record<string, any> = {}
     for (const [key, val] of Object.entries(filter)) {
+      // Logical operators such as $or are conditions, not fields of the new document
+      if (key.startsWith('$')) continue
       if (val !== null && typeof val === 'object' && !Array.isArray(val))
         continue
       doc[key] = val
