@@ -1758,4 +1758,22 @@ describe('DataSourceRedis', () => {
       expect(await ds.count('event')).toBe(events.length - 1)
     })
   })
+
+  describe('find() option order', () => {
+    it('applies sort, then skip, then limit, then fields', async () => {
+      const ds = await buildConnectedDataSource()
+      await seed(ds, 'album', albums)
+
+      const result = await ds.find(
+        'album',
+        {},
+        { sort: { year: -1 }, skip: 1, limit: 2, fields: { name: 1 } }
+      )
+
+      expect(result).toEqual([
+        { name: 'Octahedron' },
+        { name: 'The Bedlam in Goliath' },
+      ])
+    })
+  })
 })
