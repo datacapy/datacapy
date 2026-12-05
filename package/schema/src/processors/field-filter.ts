@@ -2,8 +2,9 @@ import Filter from '../filter/filter'
 import SchemaTypes from '../types'
 import SchemaSpec from '../spec'
 import SchemaConfig from '../config'
-import { SchemaValidationMeta } from '../schema'
-import { SchemaIteratorMeta } from '../iterator'
+// Type only: schema.ts imports this file, so a value import would be a cycle
+import type { Schema, SchemaValidationMeta } from '../schema'
+import { SchemaIteratorCallback, SchemaIteratorMeta } from '../iterator'
 import SchemaFieldTypeCaster from './field-type-caster'
 import { genUniqueId } from '@datacapy/id'
 
@@ -211,6 +212,87 @@ export class SchemaFieldFilter implements SchemaFieldFilterInterface {
     value = await Filter.filter(value, filters)
 
     return value
+  }
+
+  /**
+   * Filter every field of the schema shape, in place
+   */
+  async applyFilters<T extends any>(
+    schema: Schema,
+    object: T,
+    config?: SchemaConfig
+  ): Promise<T> {
+    await this.filterFields(
+      schema,
+      (callback) => schema.schemaIterator.iterate(object, callback),
+      config
+    )
+    return object
+  }
+
+  /**
+   * Filter only the fields present in a partial payload, skipping transients
+   */
+  async applyFiltersPaths<T extends Record<string, any>>(
+    schema: Schema,
+    paths: T,
+    config?: SchemaConfig
+  ): Promise<T> {
+    await this.filterFields(
+      schema,
+      (callback) =>
+        schema.schemaIterator.iteratePaths(paths, callback, {
+          skipTransients: true,
+        }),
+      config
+    )
+    return paths
+  }
+
+  // Filtering goes through schema.filterField so that overrides on the schema apply
+  private async filterFields(
+    schema: Schema,
+    traverse: (callback: SchemaIteratorCallback) => void,
+    config?: SchemaConfig
+  ): Promise<void> {
+    schema.init()
+    const meta: SchemaValidationMeta = { errors: {} }
+    config = config ? config : {}
+
+    const promises: Promise<void>[] = []
+    traverse((opts) => {
+      promises.push(
+        (async () => {
+          const {
+            spec,
+            specParent,
+            fieldName,
+            container,
+            path,
+            meta: mapperMeta,
+          } = opts
+          try {
+            const value = await schema.filterField({
+              spec,
+              specParent,
+              fieldName,
+              value: container ? container[fieldName] : undefined,
+              path,
+              config,
+              meta,
+              mapperMeta,
+            })
+            if (container) container[fieldName] = value
+          } catch (e) {
+            throw new Error(
+              'Filter field failed at "' + path + '": ' + e.toString()
+            )
+          }
+        })()
+      )
+    })
+
+    await Promise.all(promises)
   }
 }
 

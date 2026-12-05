@@ -241,7 +241,7 @@ export class KmsEncryptionService implements SchemaEncryptionService {
   RSA+AES-256-GCM implementation
 - [`@datacapy/schema/src/spec.ts`](../../schema/src/spec.ts):
   `SchemaSpecFilter.encrypt` field
-- [`@datacapy/schema/src/schema.ts`](../../schema/src/schema.ts):
+- [`@datacapy/schema/src/processors/encryption-processor.ts`](../../schema/src/processors/encryption-processor.ts):
   `applyEncrypt`, `applyEncryptPaths`, `applyDecrypt`
 - [`@datacapy/om/src/model-manager.ts`](../src/model-manager.ts):
   `ModelManagerConfig.encryptionService`, propagation in `initSchemas`

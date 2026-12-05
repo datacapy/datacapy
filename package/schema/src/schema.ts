@@ -1,8 +1,4 @@
-import {
-  SchemaIterator,
-  SchemaIteratorCallback,
-  SchemaIteratorMeta,
-} from './iterator'
+import { SchemaIterator, SchemaIteratorMeta } from './iterator'
 import SchemaConfig from './config'
 import SchemaSpec from './spec'
 import SchemaInquisitor from './inquisitor'
@@ -11,12 +7,11 @@ import SchemaFieldFilter from './processors/field-filter'
 import SchemaFieldValidator from './processors/field-validator'
 import SchemaTransientProcessor from './processors/transient-processor'
 import SchemaFieldPrivateFilter from './processors/field-private-filter'
+import SchemaEncryptionProcessor from './processors/encryption-processor'
+import SchemaValidationRunner from './processors/validation-runner'
 import { BuilderBase } from './builder/builder-base'
 import { BuilderSchema } from './builder/builder-schema'
 import type { HasBuilderFields, HasSpec, SpecInput } from './builder/infer'
-import { SchemaLimitTracker, SchemaValidationLimits } from './limits'
-
-type SchemaIteratorCallbackOpts = Parameters<SchemaIteratorCallback>[0]
 
 export interface SchemaValidationMeta {
   errors?: any
@@ -47,8 +42,6 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
   /** Type-only: the schema spec this schema was built from. Read by `Infer`. */
   declare readonly _spec: S
 
-  private static readonly VALIDATE_BATCH_SIZE = 1000
-
   /**
    * A base class for a schema defined in one place: the class carries the
    * spec type, so no separate exported spec object is needed.
@@ -78,6 +71,8 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
   private fieldValidator?: SchemaFieldValidator
   private transientProcessor?: SchemaTransientProcessor
   private fieldPrivateFilter?: SchemaFieldPrivateFilter
+  private encryptionProcessor?: SchemaEncryptionProcessor
+  private validationRunner?: SchemaValidationRunner
 
   constructor(
     spec?: SchemaSpec | BuilderBase | BuilderSchema<S>,
@@ -201,6 +196,20 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
     return this.fieldPrivateFilter
   }
 
+  private getEncryptionProcessor(): SchemaEncryptionProcessor {
+    if (!this.encryptionProcessor) {
+      this.encryptionProcessor = new SchemaEncryptionProcessor(this)
+    }
+    return this.encryptionProcessor
+  }
+
+  private getValidationRunner(): SchemaValidationRunner {
+    if (!this.validationRunner) {
+      this.validationRunner = new SchemaValidationRunner(this)
+    }
+    return this.validationRunner
+  }
+
   addConstructor(value) {
     this.constructors[value.alias !== undefined ? value.alias : value.name] =
       value
@@ -264,95 +273,11 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
     return this.getTransientProcessor().stripFunctions(obj)
   }
 
-  /**
-   * Run the collected validation tasks in batches so only a bounded number of
-   * validators are in flight, however many nodes the input has.
-   */
-  private async runBounded<T>(
-    tasks: T[],
-    run: (task: T) => Promise<void>
-  ): Promise<void> {
-    for (
-      let from = 0;
-      from < tasks.length;
-      from += Schema.VALIDATE_BATCH_SIZE
-    ) {
-      await Promise.all(
-        tasks.slice(from, from + Schema.VALIDATE_BATCH_SIZE).map(run)
-      )
-    }
-  }
-
-  private reportLimits(
-    tracker: SchemaLimitTracker,
-    meta: SchemaValidationMeta
-  ) {
-    if (tracker.nodeBudgetExceeded) {
-      meta.errors['$root'] = [
-        `Too many fields to validate (limit ${tracker.limits.maxNodes})`,
-      ]
-    }
-    tracker.rejectedPaths.forEach((path) => {
-      meta.errors[path] = [
-        `${path} must contain no more than ${tracker.limits.maxCollectionSize} items`,
-      ]
-    })
-  }
-
   async validate(
     object: any,
     config?: SchemaConfig
   ): Promise<SchemaValidationResult> {
-    this.init()
-    var meta: SchemaValidationMeta = { errors: {} }
-    config = config ? config : {}
-
-    const tracker = new SchemaLimitTracker(
-      SchemaValidationLimits.resolve(config, this.config)
-    )
-    const tasks: Array<{ opts: SchemaIteratorCallbackOpts; value: any }> = []
-    this.schemaIterator.iterate(
-      object,
-      (opts) => {
-        const { container, fieldName } = opts
-        tasks.push({
-          opts,
-          value: container ? container[fieldName] : undefined,
-        })
-      },
-      {
-        // If the spec is for related data we do not validate
-        // - this data will be stripped before any insertion or updating to persistence
-        skipTransients: true,
-        limitTracker: tracker,
-      }
-    )
-
-    await this.runBounded(tasks, async ({ opts, value }) => {
-      const { spec, specParent, fieldName, container, path } = opts
-      try {
-        const validated = await this.validateField({
-          spec,
-          specParent,
-          fieldName,
-          value,
-          path,
-          config,
-          meta,
-          mapperMeta: opts.meta,
-        })
-        if (container) container[fieldName] = validated
-      } catch (e) {
-        throw new Error(
-          'Validate field failed at "' + path + '": ' + e.toString()
-        )
-      }
-    })
-
-    this.reportLimits(tracker, meta)
-    meta.isValid = Object.keys(meta.errors).length == 0
-
-    return meta
+    return this.getValidationRunner().validate(object, config)
   }
 
   async validatePaths(
@@ -360,125 +285,14 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
     config?: SchemaConfig,
     meta?: SchemaValidationMeta
   ): Promise<SchemaValidationResult> {
-    this.init()
-    var meta = meta ? meta : { errors: {} }
-    var objects = Array.isArray(paths) ? paths : [paths]
-    config = config ? config : {}
-
-    const tracker = new SchemaLimitTracker(
-      SchemaValidationLimits.resolve(config, this.config)
-    )
-    const tasks: Array<{ opts: SchemaIteratorCallbackOpts; value: any }> = []
-    this.schemaIterator.iteratePaths(
-      objects,
-      (opts) => {
-        const { container, fieldName } = opts
-        tasks.push({
-          opts,
-          value: container ? container[fieldName] : undefined,
-        })
-      },
-      {
-        // If the spec is for related data we do not validate
-        // - this data will be stripped before any insertion or updating to persistence
-        skipTransients: true,
-        limitTracker: tracker,
-      }
-    )
-
-    await this.runBounded(tasks, async ({ opts, value }) => {
-      const { spec, specParent, fieldName, container, path } = opts
-      try {
-        opts.meta.root = container
-        const validated = await this.validateField({
-          spec,
-          specParent,
-          fieldName,
-          value,
-          path,
-          config,
-          meta,
-          mapperMeta: opts.meta,
-        })
-        if (container) container[fieldName] = validated
-      } catch (e) {
-        throw new Error(
-          'Validate field failed at "' + path + '": ' + e.toString()
-        )
-      }
-    })
-
-    this.reportLimits(tracker, meta)
-    meta.isValid = Object.keys(meta.errors).length == 0
-
-    return meta
+    return this.getValidationRunner().validatePaths(paths, config, meta)
   }
 
   async validateQuery(
     query: any,
     config?: SchemaConfig
   ): Promise<SchemaValidationResult> {
-    this.init()
-    var meta = meta ? meta : { errors: {} }
-    config = config ? config : {}
-    // This is a query - we are expecting fields which are not defined
-    // - We don't want those to trigger an error so disabled strict validation
-    config.strict = false
-
-    const tracker = new SchemaLimitTracker(
-      SchemaValidationLimits.resolve(config, this.config)
-    )
-    const limited = { skipTransients: true, limitTracker: tracker }
-    const tasks: Array<{
-      opts: SchemaIteratorCallbackOpts
-      value: any
-      queryPathContainer: any
-      queryPathFieldName: any
-    }> = []
-    this.schemaIterator.mapQueryPaths(
-      query,
-      (path, queryPathFieldName, queryPathContainer) => {
-        var paths = {}
-        paths[path] = queryPathContainer[queryPathFieldName]
-        this.schemaIterator.iteratePaths(
-          paths,
-          (opts) => {
-            const { container, fieldName } = opts
-            tasks.push({
-              opts,
-              value: container ? container[fieldName] : undefined,
-              queryPathContainer,
-              queryPathFieldName,
-            })
-          },
-          limited
-        )
-      },
-      limited
-    )
-
-    await this.runBounded(
-      tasks,
-      async ({ opts, value, queryPathContainer, queryPathFieldName }) => {
-        const { spec, specParent, fieldName, path } = opts
-        const validated = await this.validateField({
-          spec,
-          specParent,
-          fieldName,
-          value,
-          path,
-          config,
-          meta,
-        })
-        if (queryPathContainer)
-          queryPathContainer[queryPathFieldName] = validated
-      }
-    )
-
-    this.reportLimits(tracker, meta)
-    meta.isValid = Object.keys(meta.errors).length == 0
-
-    return meta
+    return this.getValidationRunner().validateQuery(query, config)
   }
 
   filterPrivate(object: any, mode?: boolean | string, iteratorType?: string) {
@@ -556,46 +370,7 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
     object: T,
     config?: SchemaConfig
   ): Promise<T> {
-    this.init()
-    var meta: SchemaValidationMeta = { errors: {} }
-    config = config ? config : {}
-
-    var promises = []
-    this.schemaIterator.iterate(object, (opts) => {
-      promises.push(
-        (async () => {
-          let {
-            spec,
-            specParent,
-            fieldName,
-            container,
-            path,
-            meta: mapperMeta,
-          } = opts
-          try {
-            let value = await this.filterField({
-              spec,
-              specParent,
-              fieldName,
-              value: container ? container[fieldName] : undefined,
-              path,
-              config,
-              meta,
-              mapperMeta,
-            })
-            if (container) container[fieldName] = value
-          } catch (e) {
-            throw new Error(
-              'Filter field failed at "' + path + '": ' + e.toString()
-            )
-          }
-        })()
-      )
-    })
-
-    await Promise.all(promises)
-
-    return object
+    return this.getFieldFilter().applyFilters(this, object, config)
   }
 
   /**
@@ -607,106 +382,15 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
     paths: T,
     config?: SchemaConfig
   ): Promise<T> {
-    this.init()
-    var meta: SchemaValidationMeta = { errors: {} }
-    config = config ? config : {}
-
-    var promises = []
-    this.schemaIterator.iteratePaths(
-      paths,
-      (opts) => {
-        promises.push(
-          (async () => {
-            let {
-              spec,
-              specParent,
-              fieldName,
-              container,
-              path,
-              meta: mapperMeta,
-            } = opts
-            try {
-              let value = await this.filterField({
-                spec,
-                specParent,
-                fieldName,
-                value: container ? container[fieldName] : undefined,
-                path,
-                config,
-                meta,
-                mapperMeta,
-              })
-              if (container) container[fieldName] = value
-            } catch (e) {
-              throw new Error(
-                'Filter field failed at "' + path + '": ' + e.toString()
-              )
-            }
-          })()
-        )
-      },
-      { skipTransients: true }
-    )
-
-    await Promise.all(promises)
-
-    return paths
+    return this.getFieldFilter().applyFiltersPaths(this, paths, config)
   }
 
   async applyEncrypt<T>(object: T): Promise<T> {
-    this.init()
-    const promises: Promise<void>[] = []
-    this.schemaIterator.iterate(object, (opts) => {
-      const { spec, fieldName, container } = opts
-      if (!spec?.$filter?.encrypt) return
-      if (!container || container[fieldName] == null) return
-      if (!this.config.encryptionService) {
-        throw new Error(
-          `Encryption required for field "${String(fieldName)}" but no encryptionService configured in schema`
-        )
-      }
-      const service = this.config.encryptionService
-      if (service.isEncrypted?.(String(container[fieldName]))) return
-      promises.push(
-        (async () => {
-          container[fieldName] = await service.encrypt(
-            String(container[fieldName])
-          )
-        })()
-      )
-    })
-    await Promise.all(promises)
-    return object
+    return this.getEncryptionProcessor().applyEncrypt(object)
   }
 
   async applyEncryptPaths<T extends Record<string, any>>(paths: T): Promise<T> {
-    this.init()
-    const promises: Promise<void>[] = []
-    this.schemaIterator.iteratePaths(
-      paths,
-      (opts) => {
-        const { spec, fieldName, container } = opts
-        if (!spec?.$filter?.encrypt) return
-        if (!container || container[fieldName] == null) return
-        if (!this.config.encryptionService) {
-          throw new Error(
-            `Encryption required for field "${String(fieldName)}" but no encryptionService configured in schema`
-          )
-        }
-        const service = this.config.encryptionService
-        if (service.isEncrypted?.(String(container[fieldName]))) return
-        promises.push(
-          (async () => {
-            container[fieldName] = await service.encrypt(
-              String(container[fieldName])
-            )
-          })()
-        )
-      },
-      { skipTransients: true }
-    )
-    await Promise.all(promises)
-    return paths
+    return this.getEncryptionProcessor().applyEncryptPaths(paths)
   }
 
   /**
@@ -718,40 +402,7 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
     object: T,
     options: { include?: 'eager' | 'all' } = {}
   ): Promise<T> {
-    this.init()
-    const include = options.include ?? 'eager'
-    const promises: Promise<void>[] = []
-    this.schemaIterator.iterate(object, (opts) => {
-      const { spec, fieldName, container } = opts
-      if (!spec?.$filter?.encrypt) return
-      if (include === 'eager' && !this.isEagerEncrypt(spec)) return
-      if (
-        !container ||
-        container[fieldName] == null ||
-        container[fieldName] === ''
-      )
-        return
-      if (!this.config.encryptionService) {
-        throw new Error(
-          `Encryption required for field "${String(fieldName)}" but no encryptionService configured in schema`
-        )
-      }
-      const service = this.config.encryptionService
-      promises.push(
-        (async () => {
-          container[fieldName] = await service.decrypt(
-            String(container[fieldName])
-          )
-        })()
-      )
-    })
-    await Promise.all(promises)
-    return object
-  }
-
-  private isEagerEncrypt(spec: SchemaSpec): boolean {
-    const encrypt = spec.$filter?.encrypt
-    return typeof encrypt === 'object' && encrypt.eager === true
+    return this.getEncryptionProcessor().applyDecrypt(object, options)
   }
 }
 
