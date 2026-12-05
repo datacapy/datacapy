@@ -193,6 +193,9 @@ class MysqlQueryOperations {
     const { sql, values } = await this.sqlBuilderFor(
       tableName
     ).buildUpdateQuery(tableName, querySelect, queryUpdate)
+    if (!sql) {
+      return { count: 0 }
+    }
     const [result]: [{ affectedRows: number }] = await this.deps.query(
       sql,
       values
@@ -674,8 +677,18 @@ export class DataSourceMysql implements DataSourceInterface {
       }
     }
 
-    const combinedSql = statements.map((s) => s.sql).join('; ')
-    const combinedValues = statements.flatMap((s) => s.values)
+    // An update with nothing to set builds no SQL. Each remaining statement keeps the index of
+    // its operation, so results still map back to the right one.
+    const runnable = statements
+      .map((statement, opIndex) => ({ ...statement, opIndex }))
+      .filter((statement) => statement.sql)
+
+    if (runnable.length === 0) {
+      return result
+    }
+
+    const combinedSql = runnable.map((s) => s.sql).join('; ')
+    const combinedValues = runnable.flatMap((s) => s.values)
 
     const bulkPool = this.getBulkPool()
     const conn = await bulkPool.getConnection()
@@ -705,15 +718,16 @@ export class DataSourceMysql implements DataSourceInterface {
 
       // mysql2 unwraps the outer per-statement array when only one statement is executed
       const perStatementResults: MysqlBulkStatementResult[] =
-        statements.length === 1
+        runnable.length === 1
           ? [rawResults as MysqlBulkStatementResult]
           : (rawResults as MysqlBulkStatementResult[])
 
-      ops.forEach((op, index) => {
-        const stmtResult = perStatementResults[index]
+      runnable.forEach(({ opIndex }, statementIndex) => {
+        const op = ops[opIndex]
+        const stmtResult = perStatementResults[statementIndex]
         if ('insertOne' in op) {
           result.insertedCount += stmtResult.affectedRows
-          result.insertedIds[index] = stmtResult.insertId
+          result.insertedIds[opIndex] = stmtResult.insertId
         } else if ('updateOne' in op || 'updateMany' in op) {
           // MySQL's affectedRows conflates matched/modified (CLIENT_FOUND_ROWS not set)
           result.matchedCount += stmtResult.affectedRows

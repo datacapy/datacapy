@@ -740,6 +740,49 @@ describe('DataSourceMysql', () => {
       jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
     })
 
+    it('drops a no-op update and keeps results aligned with the remaining statements', async () => {
+      mockConnQuery.mockResolvedValue([{ affectedRows: 1, insertId: 0 }, []])
+
+      const result = await dataSource.bulkWrite('users', [
+        { updateOne: { filter: { _id: '1' }, update: { $set: {} } } },
+        { deleteOne: { filter: { _id: '2' } } },
+      ])
+
+      const [sql, values] = mockConnQuery.mock.calls[0]
+      expect(sql.startsWith('DELETE')).toBe(true)
+      expect(sql).not.toContain(';')
+      expect(values).toEqual(['2'])
+      expect(result.deletedCount).toBe(1)
+      expect(result.matchedCount).toBe(0)
+    })
+
+    it('keeps insertedIds keyed by operation index when an earlier update is dropped', async () => {
+      mockConnQuery.mockResolvedValue([{ affectedRows: 1, insertId: 10 }, []])
+
+      const result = await dataSource.bulkWrite('users', [
+        { updateMany: { filter: { _id: '1' }, update: { $set: {} } } },
+        { insertOne: { document: { name: 'John' } } },
+      ])
+
+      expect(result.insertedCount).toBe(1)
+      expect(result.insertedIds).toEqual({ 1: 10 })
+    })
+
+    it('returns zero counts without taking a connection when every update is a no-op', async () => {
+      const result = await dataSource.bulkWrite('users', [
+        { updateOne: { filter: { _id: '1' }, update: { $set: {} } } },
+        { updateMany: { filter: { _id: '2' }, update: {} } },
+      ])
+
+      expect(mockGetConnection).not.toHaveBeenCalled()
+      expect(result).toMatchObject({
+        matchedCount: 0,
+        modifiedCount: 0,
+        deletedCount: 0,
+        insertedCount: 0,
+      })
+    })
+
     it('joins a mixed insert/update/delete batch into one semicolon-separated statement with flattened params', async () => {
       mockConnQuery.mockResolvedValue([
         [
@@ -1226,5 +1269,21 @@ describe('DataSourceMysql', () => {
         })
       }
     )
+  })
+
+  describe('updateMany with nothing to set', () => {
+    it('returns a zero count without running an update', async () => {
+      jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
+      jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
+
+      const result = await dataSource.updateMany(
+        'users',
+        { _id: '1' },
+        { $set: {} }
+      )
+
+      expect(result).toEqual({ count: 0 })
+      expect(mockQuery).not.toHaveBeenCalled()
+    })
   })
 })
