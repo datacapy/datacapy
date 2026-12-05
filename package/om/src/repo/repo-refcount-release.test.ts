@@ -78,6 +78,31 @@ const cases: Case[] = [
     run: (repo) => repo.deleteOne({}),
   },
   {
+    methodName: 'incrementCounter',
+    dataSourceMethodName: 'incrementCounter',
+    run: (repo) => repo.incrementCounter('seq'),
+  },
+  {
+    methodName: 'drop',
+    dataSourceMethodName: 'drop',
+    run: (repo) => repo.drop(),
+  },
+  {
+    methodName: 'createIndex',
+    dataSourceMethodName: 'createIndex',
+    run: (repo) => repo.createIndex('field'),
+  },
+  {
+    methodName: 'dropIndex',
+    dataSourceMethodName: 'dropIndex',
+    run: (repo) => repo.dropIndex('index'),
+  },
+  {
+    methodName: 'dropIndexes',
+    dataSourceMethodName: 'dropIndexes',
+    run: (repo) => repo.dropIndexes(),
+  },
+  {
     methodName: 'bulkWrite',
     dataSourceMethodName: 'bulkWrite',
     run: (repo) => repo.bulkWrite([{ insertOne: { document: {} } }]),

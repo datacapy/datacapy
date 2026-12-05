@@ -82,4 +82,60 @@ describe('bulkWrite()', () => {
     expect(dataSource.dataInsert[0].name).toBe('Kevin')
     expect(dataSource.dataInsert[0].cannotInsertThisValue).toBeUndefined()
   })
+
+  describe('delete ops', () => {
+    const ops = [
+      { deleteOne: { filter: { _id: '1' } } },
+      { deleteMany: { filter: { name: 'Kevin' } } },
+    ]
+
+    const makeRepo = (softDelete: boolean) => {
+      const dataSource = new MockDataSource({})
+      const spy = jest.spyOn(dataSource, 'bulkWrite')
+      const repo = new Repo({
+        name: 'user',
+        softDelete,
+        schema: { name: String, deletedAt: { $type: Date, default: null } },
+      })
+      repo.dataSource = dataSource
+      return { repo, spy }
+    }
+
+    const hardDeletes = [
+      { deleteOne: { filter: { _id: '1' } } },
+      { deleteMany: { filter: { name: 'Kevin' } } },
+    ]
+
+    it('passes deletes through on a repo without soft delete', async () => {
+      const { repo, spy } = makeRepo(false)
+
+      await repo.bulkWrite(ops)
+
+      expect(spy.mock.calls[0][1]).toEqual(hardDeletes)
+    })
+
+    it('turns deletes into deletedAt updates on a soft delete repo', async () => {
+      const { repo, spy } = makeRepo(true)
+
+      await repo.bulkWrite(ops)
+
+      const notDeleted = [
+        { deletedAt: null },
+        { deletedAt: { $exists: false } },
+      ]
+      const update = { $set: { deletedAt: expect.any(Date) } }
+      expect(spy.mock.calls[0][1]).toEqual([
+        { updateOne: { filter: { _id: '1', $or: notDeleted }, update } },
+        { updateMany: { filter: { name: 'Kevin', $or: notDeleted }, update } },
+      ])
+    })
+
+    it('hard deletes on a soft delete repo with forceHardDelete', async () => {
+      const { repo, spy } = makeRepo(true)
+
+      await repo.bulkWrite(ops, { forceHardDelete: true })
+
+      expect(spy.mock.calls[0][1]).toEqual(hardDeletes)
+    })
+  })
 })
