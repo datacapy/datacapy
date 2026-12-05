@@ -1,4 +1,4 @@
-// cspell:ignore ARRAYAGG
+// cspell:ignore ARRAYAGG elem
 import { MysqlSqlBuilder } from '../mysql-sql-builder'
 import { JSON_DOCUMENT_COLUMN_NAME } from '../mysql-constants'
 
@@ -514,6 +514,211 @@ describe('MysqlSqlBuilder - UPDATE operations', () => {
       expect(result.sql).toContain('LIMIT 1')
       expect(result.sql).toContain("jdoc->>'$.surveyId' = ?")
       expect(result.values).toEqual(['survey123'])
+    })
+  })
+
+  describe('buildSetClause exact output', () => {
+    it('$set of each value type', () => {
+      expect(
+        sqlBuilder.buildSetClause({
+          $set: {
+            'a': 1,
+            'b': 'x',
+            'c': false,
+            'd': null,
+            'e': [1],
+            'f.g': { h: 1 },
+          },
+        } as any)
+      ).toMatchInlineSnapshot(`
+        {
+          "clause": "jdoc = JSON_SET(jdoc, '$.a', ?), jdoc = JSON_SET(jdoc, '$.b', ?), jdoc = JSON_SET(jdoc, '$.c', ?), jdoc = JSON_SET(jdoc, '$.d', NULL), jdoc = JSON_SET(jdoc, '$.e', CAST(? AS JSON)), jdoc = JSON_SET(jdoc, '$.f.g', CAST(? AS JSON))",
+          "params": [
+            1,
+            "x",
+            false,
+            "[1]",
+            "{"h":1}",
+          ],
+        }
+      `)
+    })
+
+    it('$setOnInsert', () => {
+      expect(sqlBuilder.buildSetClause({ $setOnInsert: { a: 1 } } as any))
+        .toMatchInlineSnapshot(`
+        {
+          "clause": "",
+          "params": [],
+        }
+      `)
+    })
+
+    it('$unset', () => {
+      expect(
+        sqlBuilder.buildSetClause({ $unset: { 'a': true, 'b.c': true } } as any)
+      ).toMatchInlineSnapshot(`
+        {
+          "clause": "jdoc = JSON_REMOVE(jdoc, '$.a'), jdoc = JSON_REMOVE(jdoc, '$.b.c')",
+          "params": [],
+        }
+      `)
+    })
+
+    it('$inc', () => {
+      expect(sqlBuilder.buildSetClause({ $inc: { 'a': 1, 'b.c': -2 } } as any))
+        .toMatchInlineSnapshot(`
+        {
+          "clause": "jdoc = JSON_SET(jdoc, '$.a', (CASE WHEN JSON_TYPE(JSON_EXTRACT(jdoc, '$.a')) IN ('INTEGER', 'DOUBLE', 'DECIMAL') THEN JSON_EXTRACT(jdoc, '$.a') + 0 ELSE 0 END) + ?), jdoc = JSON_SET(jdoc, '$.b.c', (CASE WHEN JSON_TYPE(JSON_EXTRACT(jdoc, '$.b.c')) IN ('INTEGER', 'DOUBLE', 'DECIMAL') THEN JSON_EXTRACT(jdoc, '$.b.c') + 0 ELSE 0 END) + ?)",
+          "params": [
+            1,
+            -2,
+          ],
+        }
+      `)
+    })
+
+    it('$push with a value, an object and $each', () => {
+      expect(
+        sqlBuilder.buildSetClause({
+          $push: { a: 'x', b: { c: 1 }, d: { $each: ['y', { e: 2 }, null] } },
+        } as any)
+      ).toMatchInlineSnapshot(`
+        {
+          "clause": "jdoc = JSON_SET(jdoc, '$.a', JSON_ARRAY_APPEND(COALESCE(JSON_EXTRACT(jdoc, '$.a'), JSON_ARRAY()), '$', ?)), jdoc = JSON_SET(jdoc, '$.b', JSON_ARRAY_APPEND(COALESCE(JSON_EXTRACT(jdoc, '$.b'), JSON_ARRAY()), '$', CAST(? AS JSON))), jdoc = JSON_SET(jdoc, '$.d', JSON_ARRAY_APPEND(COALESCE(JSON_EXTRACT(jdoc, '$.d'), JSON_ARRAY()), '$', ?, '$', CAST(? AS JSON), '$', ?))",
+          "params": [
+            "x",
+            "{"c":1}",
+            "y",
+            "{"e":2}",
+            null,
+          ],
+        }
+      `)
+    })
+
+    it('$addToSet with a value, an object and $each', () => {
+      expect(
+        sqlBuilder.buildSetClause({
+          $addToSet: { a: 'x', b: { c: 1 }, d: { $each: ['y', { e: 2 }] } },
+        } as any)
+      ).toMatchInlineSnapshot(`
+        {
+          "clause": "jdoc = JSON_SET(jdoc, '$.a', IF( JSON_CONTAINS(COALESCE(JSON_EXTRACT(jdoc, '$.a'), JSON_ARRAY()), CAST(? AS JSON)), COALESCE(JSON_EXTRACT(jdoc, '$.a'), JSON_ARRAY()), JSON_ARRAY_APPEND(COALESCE(JSON_EXTRACT(jdoc, '$.a'), JSON_ARRAY()), '$', ?) )), jdoc = JSON_SET(jdoc, '$.b', IF( JSON_CONTAINS(COALESCE(JSON_EXTRACT(jdoc, '$.b'), JSON_ARRAY()), CAST(? AS JSON)), COALESCE(JSON_EXTRACT(jdoc, '$.b'), JSON_ARRAY()), JSON_ARRAY_APPEND(COALESCE(JSON_EXTRACT(jdoc, '$.b'), JSON_ARRAY()), '$', CAST(? AS JSON)) )), jdoc = JSON_SET(jdoc, '$.d', IF( JSON_CONTAINS(COALESCE(JSON_EXTRACT(jdoc, '$.d'), JSON_ARRAY()), CAST(? AS JSON)), COALESCE(JSON_EXTRACT(jdoc, '$.d'), JSON_ARRAY()), JSON_ARRAY_APPEND(IF( JSON_CONTAINS(COALESCE(JSON_EXTRACT(jdoc, '$.d'), JSON_ARRAY()), CAST(? AS JSON)), COALESCE(JSON_EXTRACT(jdoc, '$.d'), JSON_ARRAY()), JSON_ARRAY_APPEND(COALESCE(JSON_EXTRACT(jdoc, '$.d'), JSON_ARRAY()), '$', ?) ), '$', CAST(? AS JSON)) ))",
+          "params": [
+            ""x"",
+            "x",
+            "{"c":1}",
+            "{"c":1}",
+            ""y"",
+            "y",
+            "{"e":2}",
+            "{"e":2}",
+          ],
+        }
+      `)
+    })
+
+    it('$pop', () => {
+      expect(sqlBuilder.buildSetClause({ $pop: { 'a': 1, 'b.c': -1 } } as any))
+        .toMatchInlineSnapshot(`
+        {
+          "clause": "jdoc = IF(JSON_LENGTH(JSON_EXTRACT(jdoc, '$.a')) > 0, JSON_REMOVE(jdoc, CONCAT('$.a[', JSON_LENGTH(JSON_EXTRACT(jdoc, '$.a')) - 1, ']')), jdoc), jdoc = IF(JSON_LENGTH(JSON_EXTRACT(jdoc, '$.b.c')) > 0, JSON_REMOVE(jdoc, '$.b.c[0]'), jdoc)",
+          "params": [],
+        }
+      `)
+    })
+
+    it('$pull', () => {
+      expect(
+        sqlBuilder.buildSetClause({ $pull: { a: 'x', b: [1], c: null } } as any)
+      ).toMatchInlineSnapshot(`
+        {
+          "clause": "jdoc = JSON_SET(jdoc, '$.a', COALESCE(( SELECT JSON_ARRAYAGG(elem) FROM JSON_TABLE(COALESCE(JSON_EXTRACT(jdoc, '$.a'), JSON_ARRAY()), '$[*]' COLUMNS(elem JSON PATH '$')) t WHERE NOT JSON_CONTAINS(elem, CAST(? AS JSON)) ), JSON_ARRAY())), jdoc = JSON_SET(jdoc, '$.b', COALESCE(( SELECT JSON_ARRAYAGG(elem) FROM JSON_TABLE(COALESCE(JSON_EXTRACT(jdoc, '$.b'), JSON_ARRAY()), '$[*]' COLUMNS(elem JSON PATH '$')) t WHERE NOT JSON_CONTAINS(elem, CAST(? AS JSON)) ), JSON_ARRAY())), jdoc = JSON_SET(jdoc, '$.c', COALESCE(( SELECT JSON_ARRAYAGG(elem) FROM JSON_TABLE(COALESCE(JSON_EXTRACT(jdoc, '$.c'), JSON_ARRAY()), '$[*]' COLUMNS(elem JSON PATH '$')) t WHERE NOT JSON_CONTAINS(elem, CAST(? AS JSON)) ), JSON_ARRAY()))",
+          "params": [
+            ""x"",
+            "[1]",
+            "null",
+          ],
+        }
+      `)
+    })
+
+    it('$pullAll', () => {
+      expect(sqlBuilder.buildSetClause({ $pullAll: { a: ['x', 'y'] } } as any))
+        .toMatchInlineSnapshot(`
+        {
+          "clause": "jdoc = JSON_SET(jdoc, '$.a', COALESCE(( SELECT JSON_ARRAYAGG(elem) FROM JSON_TABLE(COALESCE(JSON_EXTRACT(jdoc, '$.a'), JSON_ARRAY()), '$[*]' COLUMNS(elem JSON PATH '$')) t WHERE NOT (elem MEMBER OF (CAST(? AS JSON))) ), JSON_ARRAY()))",
+          "params": [
+            "["x","y"]",
+          ],
+        }
+      `)
+    })
+
+    it('$rename', () => {
+      expect(
+        sqlBuilder.buildSetClause({
+          $rename: { 'a': 'b', 'c.d': 'e.f' },
+        } as any)
+      ).toMatchInlineSnapshot(`
+        {
+          "clause": "jdoc = IF( JSON_CONTAINS_PATH(jdoc, 'one', '$.a'), JSON_REMOVE( JSON_SET(jdoc, '$.b', JSON_EXTRACT(jdoc, '$.a')), '$.a'), jdoc), jdoc = IF( JSON_CONTAINS_PATH(jdoc, 'one', '$.c.d'), JSON_REMOVE( JSON_SET(jdoc, '$.e.f', JSON_EXTRACT(jdoc, '$.c.d')), '$.c.d'), jdoc)",
+          "params": [],
+        }
+      `)
+    })
+
+    it('a mixed update in key order', () => {
+      expect(
+        sqlBuilder.buildSetClause({
+          $inc: { a: 1 },
+          $setOnInsert: { z: 1 },
+          $set: { b: 2 },
+          $push: { c: 3 },
+        } as any)
+      ).toMatchInlineSnapshot(`
+        {
+          "clause": "jdoc = JSON_SET(jdoc, '$.a', (CASE WHEN JSON_TYPE(JSON_EXTRACT(jdoc, '$.a')) IN ('INTEGER', 'DOUBLE', 'DECIMAL') THEN JSON_EXTRACT(jdoc, '$.a') + 0 ELSE 0 END) + ?), jdoc = JSON_SET(jdoc, '$.b', ?), jdoc = JSON_SET(jdoc, '$.c', JSON_ARRAY_APPEND(COALESCE(JSON_EXTRACT(jdoc, '$.c'), JSON_ARRAY()), '$', ?))",
+          "params": [
+            1,
+            2,
+            3,
+          ],
+        }
+      `)
+    })
+
+    it('rejects an unknown operator', () => {
+      expect(() =>
+        sqlBuilder.buildSetClause({ $set: { a: 1 }, $mul: { a: 2 } } as any)
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"Unsupported operator: $mul. Supported operators: $set, $setOnInsert, $unset, $inc, $push, $addToSet, $pop, $pull, $pullAll, $rename."`
+      )
+    })
+
+    it('rejects an invalid $pop', () => {
+      expect(() =>
+        sqlBuilder.buildSetClause({ $pop: { a: 2 } } as any)
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"$pop value for field "a" must be 1 (remove last) or -1 (remove first)."`
+      )
+    })
+
+    it('rejects a $pull predicate', () => {
+      expect(() =>
+        sqlBuilder.buildSetClause({ $pull: { a: { b: 1 } } } as any)
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"$pull with a query predicate is not supported for field "a". Only scalar values are supported."`
+      )
+    })
+
+    it('rejects a $pullAll that is not an array', () => {
+      expect(() =>
+        sqlBuilder.buildSetClause({ $pullAll: { a: 'x' } } as any)
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"$pullAll value for field "a" must be an array."`
+      )
     })
   })
 })

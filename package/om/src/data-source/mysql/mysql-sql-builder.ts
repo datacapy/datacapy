@@ -1,4 +1,3 @@
-// cspell:ignore ARRAYAGG elem
 import {
   QuerySelection,
   QuerySelectionOptions,
@@ -19,12 +18,15 @@ import { MysqlWhereBuilder, ColumnExistsChecker } from './mysql-where-builder'
 
 import { MysqlDdlBuilder } from './mysql-ddl-builder'
 
+import { UpdateOperatorRegistry } from './mysql-update-operators'
+
 /**
  * Main SQL builder class that orchestrates different builder modules
  */
 export class MysqlSqlBuilder {
   private whereBuilder = new MysqlWhereBuilder()
   private ddlBuilder = new MysqlDdlBuilder()
+  private updateOperatorRegistry = new UpdateOperatorRegistry()
 
   setColumnExistsChecker(checker: ColumnExistsChecker, tableName: string) {
     this.whereBuilder.setColumnExistsChecker(checker, tableName)
@@ -159,250 +161,16 @@ export class MysqlSqlBuilder {
     const setClauses: string[] = []
     const params: any[] = []
 
-    const supportedOperators = [
-      '$set',
-      '$setOnInsert',
-      '$unset',
-      '$inc',
-      '$push',
-      '$addToSet',
-      '$pop',
-      '$pull',
-      '$pullAll',
-      '$rename',
-    ]
-
-    for (const [key, value] of Object.entries(queryUpdate)) {
-      if (!supportedOperators.includes(key)) {
+    for (const [operator, value] of Object.entries(queryUpdate)) {
+      const handler = this.updateOperatorRegistry.getHandler(operator)
+      if (!handler) {
         throw new Error(
-          `Unsupported operator: ${key}. Supported operators: ${supportedOperators.join(', ')}.`
+          `Unsupported operator: ${operator}. Supported operators: ${this.updateOperatorRegistry.getSupportedOperators().join(', ')}.`
         )
       }
-
-      if (key === '$set') {
-        for (const [field, fieldValue] of Object.entries(value as object)) {
-          if (typeof fieldValue === 'object' && fieldValue !== null) {
-            // Handle array of primitives
-            setClauses.push(
-              stripWhitespace(`
-                ${JSON_DOCUMENT_COLUMN_NAME} =
-                  JSON_SET(${JSON_DOCUMENT_COLUMN_NAME},
-                  '$.${sanitizeJsonPathKey(field)}',
-                  CAST(? AS JSON))
-              `)
-            )
-            params.push(JSON.stringify(fieldValue))
-          } else if (fieldValue === null) {
-            // Handle null values - inject NULL directly to avoid string conversion
-            setClauses.push(
-              stripWhitespace(`
-                ${JSON_DOCUMENT_COLUMN_NAME} =
-                  JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizeJsonPathKey(field)}', NULL)
-              `)
-            )
-          } else {
-            // Handle primitive values
-            setClauses.push(
-              stripWhitespace(`
-                ${JSON_DOCUMENT_COLUMN_NAME} =
-                  JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizeJsonPathKey(field)}', ?)
-              `)
-            )
-            params.push(fieldValue)
-          }
-        }
-      } else if (key === '$unset') {
-        const unsetFields = Object.keys(value as object)
-        unsetFields.forEach((field) => {
-          setClauses.push(
-            stripWhitespace(`
-              ${JSON_DOCUMENT_COLUMN_NAME} =
-                JSON_REMOVE(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizeJsonPathKey(field)}')
-            `)
-          )
-        })
-      } else if (key === '$inc') {
-        for (const [field, increment] of Object.entries(value as object)) {
-          const path = `'$.${sanitizeJsonPathKey(field)}'`
-          // JSON_UNQUOTE(JSON_EXTRACT(...)) (the ->> operator) turns a stored JSON null
-          // into the literal text 'null' rather than SQL NULL, so COALESCE(...,0) leaves
-          // it untouched and the arithmetic below fails with "Truncated incorrect DOUBLE
-          // value: 'null'". Checking JSON_TYPE instead treats anything that isn't
-          // actually numeric (missing path, JSON null, or a stray non-numeric string) as 0.
-          const currentValue = `JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, ${path})`
-          setClauses.push(
-            stripWhitespace(`
-              ${JSON_DOCUMENT_COLUMN_NAME} =
-               JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${path},
-                (CASE WHEN JSON_TYPE(${currentValue}) IN ('INTEGER', 'DOUBLE', 'DECIMAL')
-                  THEN ${currentValue} + 0 ELSE 0 END) + ?)
-            `)
-          )
-          params.push(increment)
-        }
-      } else if (key === '$push') {
-        for (const [field, fieldValue] of Object.entries(value as object)) {
-          const path = `'$.${sanitizeJsonPathKey(field)}'`
-          const currentArray = `COALESCE(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, ${path}), JSON_ARRAY())`
-          const isEach =
-            typeof fieldValue === 'object' &&
-            fieldValue !== null &&
-            !Array.isArray(fieldValue) &&
-            '$each' in fieldValue
-          const items: any[] = isEach ? fieldValue.$each : [fieldValue]
-          const appendArgs = items
-            .map((item) => {
-              const isObject = typeof item === 'object' && item !== null
-              return `'$', ${isObject ? 'CAST(? AS JSON)' : '?'}`
-            })
-            .join(', ')
-          setClauses.push(
-            stripWhitespace(`
-              ${JSON_DOCUMENT_COLUMN_NAME} =
-                JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${path},
-                  JSON_ARRAY_APPEND(${currentArray}, ${appendArgs}))
-            `)
-          )
-          for (const item of items) {
-            if (typeof item === 'object' && item !== null) {
-              params.push(JSON.stringify(item))
-            } else {
-              params.push(item)
-            }
-          }
-        }
-      } else if (key === '$addToSet') {
-        for (const [field, fieldValue] of Object.entries(value as object)) {
-          const path = `'$.${sanitizeJsonPathKey(field)}'`
-          const currentArray = `COALESCE(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, ${path}), JSON_ARRAY())`
-          const isEach =
-            typeof fieldValue === 'object' &&
-            fieldValue !== null &&
-            !Array.isArray(fieldValue) &&
-            '$each' in fieldValue
-          const items: any[] = isEach ? fieldValue.$each : [fieldValue]
-          // Build nested IF expressions: each element only appended when not already contained
-          // innermost starts with currentArray and wraps outward
-          let expr = currentArray
-          for (const item of items) {
-            const isObject = typeof item === 'object' && item !== null
-            // JSON_CONTAINS check param is always JSON-encoded; append uses CAST for objects
-            const appendPlaceholder = isObject ? `CAST(? AS JSON)` : `?`
-            expr = stripWhitespace(`
-              IF(
-                JSON_CONTAINS(${currentArray}, CAST(? AS JSON)),
-                ${currentArray},
-                JSON_ARRAY_APPEND(${expr}, '$', ${appendPlaceholder})
-              )
-            `)
-            params.push(JSON.stringify(item))
-            if (isObject) {
-              params.push(JSON.stringify(item))
-            } else {
-              params.push(item)
-            }
-          }
-          setClauses.push(
-            stripWhitespace(`
-              ${JSON_DOCUMENT_COLUMN_NAME} =
-                JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${path}, ${expr})
-            `)
-          )
-        }
-      } else if (key === '$pop') {
-        for (const [field, direction] of Object.entries(value as object)) {
-          if (direction !== 1 && direction !== -1) {
-            throw new Error(
-              `$pop value for field "${field}" must be 1 (remove last) or -1 (remove first).`
-            )
-          }
-          const path = `'$.${sanitizeJsonPathKey(field)}'`
-          const len = `JSON_LENGTH(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, ${path}))`
-          const removeExpr =
-            direction === 1
-              ? stripWhitespace(`
-                  JSON_REMOVE(${JSON_DOCUMENT_COLUMN_NAME},
-                    CONCAT('$.${sanitizeJsonPathKey(field)}[', ${len} - 1, ']'))
-                `)
-              : stripWhitespace(`
-                  JSON_REMOVE(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizeJsonPathKey(field)}[0]')
-                `)
-          setClauses.push(
-            stripWhitespace(`
-              ${JSON_DOCUMENT_COLUMN_NAME} =
-                IF(${len} > 0, ${removeExpr}, ${JSON_DOCUMENT_COLUMN_NAME})
-            `)
-          )
-        }
-      } else if (key === '$pull') {
-        for (const [field, matchValue] of Object.entries(value as object)) {
-          if (
-            typeof matchValue === 'object' &&
-            matchValue !== null &&
-            !Array.isArray(matchValue)
-          ) {
-            throw new Error(
-              `$pull with a query predicate is not supported for field "${field}". ` +
-                `Only scalar values are supported.`
-            )
-          }
-          const path = `'$.${sanitizeJsonPathKey(field)}'`
-          const currentArray = `COALESCE(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, ${path}), JSON_ARRAY())`
-          setClauses.push(
-            stripWhitespace(`
-              ${JSON_DOCUMENT_COLUMN_NAME} =
-                JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${path},
-                  COALESCE((
-                    SELECT JSON_ARRAYAGG(elem)
-                    FROM JSON_TABLE(${currentArray}, '$[*]' COLUMNS(elem JSON PATH '$')) t
-                    WHERE NOT JSON_CONTAINS(elem, CAST(? AS JSON))
-                  ), JSON_ARRAY()))
-            `)
-          )
-          params.push(JSON.stringify(matchValue))
-        }
-      } else if (key === '$pullAll') {
-        for (const [field, matchValues] of Object.entries(value as object)) {
-          if (!Array.isArray(matchValues)) {
-            throw new Error(
-              `$pullAll value for field "${field}" must be an array.`
-            )
-          }
-          const path = `'$.${sanitizeJsonPathKey(field)}'`
-          const currentArray = `COALESCE(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, ${path}), JSON_ARRAY())`
-          setClauses.push(
-            stripWhitespace(`
-              ${JSON_DOCUMENT_COLUMN_NAME} =
-                JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${path},
-                  COALESCE((
-                    SELECT JSON_ARRAYAGG(elem)
-                    FROM JSON_TABLE(${currentArray}, '$[*]' COLUMNS(elem JSON PATH '$')) t
-                    WHERE NOT (elem MEMBER OF (CAST(? AS JSON)))
-                  ), JSON_ARRAY()))
-            `)
-          )
-          params.push(JSON.stringify(matchValues))
-        }
-      } else if (key === '$rename') {
-        for (const [oldField, newField] of Object.entries(
-          value as Record<string, string>
-        )) {
-          const oldPath = `'$.${sanitizeJsonPathKey(oldField)}'`
-          const newPath = `'$.${sanitizeJsonPathKey(newField)}'`
-          setClauses.push(
-            stripWhitespace(`
-              ${JSON_DOCUMENT_COLUMN_NAME} =
-                IF(
-                  JSON_CONTAINS_PATH(${JSON_DOCUMENT_COLUMN_NAME}, 'one', ${oldPath}),
-                  JSON_REMOVE(
-                    JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${newPath},
-                      JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, ${oldPath})),
-                    ${oldPath}),
-                  ${JSON_DOCUMENT_COLUMN_NAME})
-            `)
-          )
-        }
-      }
+      const result = handler.handle(operator, value)
+      setClauses.push(...result.clauses)
+      params.push(...result.params)
     }
 
     return {
