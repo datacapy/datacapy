@@ -61,6 +61,17 @@ interface MysqlQueryOperationsDeps {
 class MysqlQueryOperations {
   constructor(private deps: MysqlQueryOperationsDeps) {}
 
+  // A WHERE builder holds its table and column checker as state across awaits, so each query
+  // that builds a WHERE clause needs its own: a shared one is retargeted by concurrent calls.
+  sqlBuilderFor(tableName: string): MysqlSqlBuilder {
+    const sqlBuilder = new MysqlSqlBuilder()
+    sqlBuilder.setColumnExistsChecker(
+      (table, column) => this.deps.columnExists(table, column),
+      tableName
+    )
+    return sqlBuilder
+  }
+
   async find<Type>(
     tableName: string,
     query?: QuerySelection,
@@ -69,15 +80,9 @@ class MysqlQueryOperations {
     if (!(await this.deps.tableExists(tableName))) {
       return []
     }
-    this.deps.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
+    const { sql, values } = await this.sqlBuilderFor(
       tableName
-    )
-    const { sql, values } = await this.deps.sqlBuilder.buildSelectQuery(
-      tableName,
-      query,
-      options
-    )
+    ).buildSelectQuery(tableName, query, options)
 
     const [rows] = await this.deps.query(sql, values)
     let result = rows.map((row) => row[JSON_DOCUMENT_COLUMN_NAME]) as Type[]
@@ -119,11 +124,7 @@ class MysqlQueryOperations {
     if (!(await this.deps.tableExists(tableName))) {
       return 0
     }
-    this.deps.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
-      tableName
-    )
-    const { sql, values } = await this.deps.sqlBuilder.buildCountQuery(
+    const { sql, values } = await this.sqlBuilderFor(tableName).buildCountQuery(
       tableName,
       query
     )
@@ -189,15 +190,9 @@ class MysqlQueryOperations {
     if (!(await this.deps.tableExists(tableName))) {
       return { count: 0 }
     }
-    this.deps.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
+    const { sql, values } = await this.sqlBuilderFor(
       tableName
-    )
-    const { sql, values } = await this.deps.sqlBuilder.buildUpdateQuery(
-      tableName,
-      querySelect,
-      queryUpdate
-    )
+    ).buildUpdateQuery(tableName, querySelect, queryUpdate)
     const [result]: [{ affectedRows: number }] = await this.deps.query(
       sql,
       values
@@ -215,16 +210,9 @@ class MysqlQueryOperations {
       return { count: 0 }
     }
 
-    this.deps.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
+    const { sql, values } = await this.sqlBuilderFor(
       tableName
-    )
-    const { sql, values } = await this.deps.sqlBuilder.buildUpdateQuery(
-      tableName,
-      querySelect,
-      queryUpdate,
-      true
-    )
+    ).buildUpdateQuery(tableName, querySelect, queryUpdate, true)
     if (!sql) {
       return { count: 0 }
     }
@@ -244,15 +232,9 @@ class MysqlQueryOperations {
     if (!(await this.deps.tableExists(tableName))) {
       await this.deps.createTable(tableName)
     }
-    this.deps.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
+    const { sql, values } = await this.sqlBuilderFor(
       tableName
-    )
-    const { sql, values } = await this.deps.sqlBuilder.buildUpdateQuery(
-      tableName,
-      filter,
-      update
-    )
+    ).buildUpdateQuery(tableName, filter, update)
     const affectedRows = sql
       ? (await this.deps.query(sql, values))[0].affectedRows
       : 0
@@ -281,16 +263,9 @@ class MysqlQueryOperations {
     if (!(await this.deps.tableExists(tableName))) {
       await this.deps.createTable(tableName)
     }
-    this.deps.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
+    const { sql, values } = await this.sqlBuilderFor(
       tableName
-    )
-    const { sql, values } = await this.deps.sqlBuilder.buildUpdateQuery(
-      tableName,
-      filter,
-      update,
-      true
-    )
+    ).buildUpdateQuery(tableName, filter, update, true)
     const affectedRows = sql
       ? (await this.deps.query(sql, values))[0].affectedRows
       : 0
@@ -318,14 +293,9 @@ class MysqlQueryOperations {
     if (!(await this.deps.tableExists(tableName))) {
       return { count: 0 }
     }
-    this.deps.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
+    const { sql, values } = await this.sqlBuilderFor(
       tableName
-    )
-    const { sql, values } = await this.deps.sqlBuilder.buildDeleteQuery(
-      tableName,
-      query
-    )
+    ).buildDeleteQuery(tableName, query)
     const [result]: [{ affectedRows: number }] = await this.deps.query(
       sql,
       values
@@ -341,15 +311,9 @@ class MysqlQueryOperations {
     if (!(await this.deps.tableExists(tableName))) {
       return { count: 0 }
     }
-    this.deps.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
+    const { sql, values } = await this.sqlBuilderFor(
       tableName
-    )
-    const { sql, values } = await this.deps.sqlBuilder.buildDeleteQuery(
-      tableName,
-      query,
-      true
-    )
+    ).buildDeleteQuery(tableName, query, true)
     const [result]: [{ affectedRows: number }] = await this.deps.query(
       sql,
       values
@@ -362,15 +326,9 @@ class MysqlQueryOperations {
     groupFields: string[],
     query?: QuerySelection
   ): Promise<Type[]> {
-    this.deps.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
+    const { sql, values } = await this.sqlBuilderFor(
       tableName
-    )
-    const { sql, values } = await this.deps.sqlBuilder.buildFindGroupQuery(
-      tableName,
-      groupFields,
-      query
-    )
+    ).buildFindGroupQuery(tableName, groupFields, query)
     const [rows] = await this.deps.query(sql, values)
     return rows as Type[]
   }
@@ -380,15 +338,9 @@ class MysqlQueryOperations {
     groupFields: string[],
     query?: QuerySelection
   ): Promise<Array<{ _id: any; count: number }>> {
-    this.deps.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
+    const { sql, values } = await this.sqlBuilderFor(
       tableName
-    )
-    const { sql, values } = await this.deps.sqlBuilder.buildGroupCountQuery(
-      tableName,
-      groupFields,
-      query
-    )
+    ).buildGroupCountQuery(tableName, groupFields, query)
     const [rows] = await this.deps.query(sql, values)
 
     // Transform rows to include _id as an object with group fields
@@ -678,20 +630,17 @@ export class DataSourceMysql implements DataSourceInterface {
       await this.createTable(tableName)
     }
 
-    this.sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.columnExists(table, column),
-      tableName
-    )
+    const sqlBuilder = this.queryOps.sqlBuilderFor(tableName)
 
     const statements: { sql: string; values: any[] }[] = []
     for (const op of ops) {
       if ('insertOne' in op) {
         statements.push(
-          this.sqlBuilder.buildInsertOneQuery(tableName, op.insertOne.document)
+          sqlBuilder.buildInsertOneQuery(tableName, op.insertOne.document)
         )
       } else if ('updateOne' in op) {
         statements.push(
-          await this.sqlBuilder.buildUpdateQuery(
+          await sqlBuilder.buildUpdateQuery(
             tableName,
             op.updateOne.filter,
             op.updateOne.update,
@@ -700,7 +649,7 @@ export class DataSourceMysql implements DataSourceInterface {
         )
       } else if ('updateMany' in op) {
         statements.push(
-          await this.sqlBuilder.buildUpdateQuery(
+          await sqlBuilder.buildUpdateQuery(
             tableName,
             op.updateMany.filter,
             op.updateMany.update
@@ -708,7 +657,7 @@ export class DataSourceMysql implements DataSourceInterface {
         )
       } else if ('deleteOne' in op) {
         statements.push(
-          await this.sqlBuilder.buildDeleteQuery(
+          await sqlBuilder.buildDeleteQuery(
             tableName,
             op.deleteOne.filter,
             true
@@ -716,10 +665,7 @@ export class DataSourceMysql implements DataSourceInterface {
         )
       } else if ('deleteMany' in op) {
         statements.push(
-          await this.sqlBuilder.buildDeleteQuery(
-            tableName,
-            op.deleteMany.filter
-          )
+          await sqlBuilder.buildDeleteQuery(tableName, op.deleteMany.filter)
         )
       } else {
         throw new Error('Unsupported bulkWrite operation')
