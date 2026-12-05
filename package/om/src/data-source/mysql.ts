@@ -1,33 +1,21 @@
 // cspell:ignore conn
-import { createPool, Pool, PoolOptions, PoolConnection } from 'mysql2/promise'
+import { createPool, Pool, PoolOptions } from 'mysql2/promise'
 
 import {
   DataSourceInterface,
-  QuerySelection,
-  QuerySelectionOptions,
-  QueryUpdate,
   IndexSpec,
   IndexOptions,
-  QueryPersistResult,
-  QueryPersistResultInsertMany,
-  QueryPersistResultInsertOne,
-  QueryPersistResultUpsert,
   BulkWriteOp,
   QueryPersistResultBulk,
 } from './interface'
 
 // mysql2's promise QueryResult union isn't statement-indexed for multipleStatements queries
 type MysqlBulkStatementResult = { affectedRows: number; insertId: number }
-import {
-  JSON_DOCUMENT_COLUMN_NAME,
-  GENERATED_COLUMN_PREFIX,
-  GENERATED_COLUMN_LOWERCASE_SUFFIX,
-  JDOC_ID_PROP,
-  JDOC_ID_SIZE,
-  COLUMN_SIZE_DEFAULT,
-} from './mysql/mysql-constants'
 import { MysqlSqlBuilder } from './mysql/mysql-sql-builder'
-import { ObjectPathAccessor } from '@datacapy/schema'
+import { MysqlForwardingDataSource } from './mysql/mysql-forwarding-data-source'
+import { MysqlQueryOperations } from './mysql/mysql-query-operations'
+import { MysqlSchemaManager } from './mysql/mysql-schema-manager'
+import { MysqlTransactionLease } from './mysql/mysql-transaction-lease'
 
 export interface DataSourceMysqlConfig extends PoolOptions {
   ensureDatabase?: boolean
@@ -41,414 +29,36 @@ const CUSTOM_CONFIG_KEYS: Array<keyof DataSourceMysqlConfig> = [
   'ensureDatabase',
 ]
 
-// Dependencies injected into MysqlQueryOperations so the same CRUD method bodies can run
-// against either the shared pool (DataSourceMysql) or a single leased connection
-// (MysqlTransactionLease). tableExists/columnExists/createTable are always delegated back to
-// DataSourceMysql - table/column existence caches and CREATE TABLE (DDL, which MySQL commits
-// implicitly regardless of any open transaction) are cheap-to-keep shared resources, not
-// per-caller state.
-interface MysqlQueryOperationsDeps {
-  query(sql: string, values?: any[]): Promise<any>
-  tableExists(tableName: string): Promise<boolean>
-  columnExists(tableName: string, columnName: string): Promise<boolean>
-  createTable(tableName: string): Promise<void>
-  sqlBuilder: MysqlSqlBuilder
-}
-
-// Holds the CRUD method bodies shared between DataSourceMysql (queries routed to the shared
-// pool) and MysqlTransactionLease (queries routed to a single leased PoolConnection). Extracted
-// so transaction leases do not duplicate this logic - see the "Checkout/Lease Semantics" design.
-class MysqlQueryOperations {
-  constructor(private deps: MysqlQueryOperationsDeps) {}
-
-  // A WHERE builder holds its table and column checker as state across awaits, so each query
-  // that builds a WHERE clause needs its own: a shared one is retargeted by concurrent calls.
-  sqlBuilderFor(tableName: string): MysqlSqlBuilder {
-    const sqlBuilder = new MysqlSqlBuilder()
-    sqlBuilder.setColumnExistsChecker(
-      (table, column) => this.deps.columnExists(table, column),
-      tableName
-    )
-    return sqlBuilder
-  }
-
-  async find<Type>(
-    tableName: string,
-    query?: QuerySelection,
-    options?: QuerySelectionOptions
-  ): Promise<Type[]> {
-    if (!(await this.deps.tableExists(tableName))) {
-      return []
-    }
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildSelectQuery(tableName, query, options)
-
-    const [rows] = await this.deps.query(sql, values)
-    let result = rows.map((row) => row[JSON_DOCUMENT_COLUMN_NAME]) as Type[]
-
-    // Apply field filtering if options.fields is provided
-    if (options?.fields) {
-      result = result.map((row) => this.filterFields(row, options.fields))
-    }
-
-    return result
-  }
-
-  async findOne<Type>(
-    tableName: string,
-    query?: QuerySelection,
-    options?: QuerySelectionOptions
-  ): Promise<Type | null> {
-    if (!(await this.deps.tableExists(tableName))) {
-      return null
-    }
-    const results = await this.find<Type>(tableName, query, {
-      ...options,
-      limit: 1,
-    })
-
-    if (results.length === 0) {
-      return null
-    }
-
-    let result = results[0]
-    return result
-  }
-
-  async count(
-    tableName: string,
-    query?: QuerySelection,
-    options?: QuerySelectionOptions
-  ): Promise<number> {
-    if (!(await this.deps.tableExists(tableName))) {
-      return 0
-    }
-    const { sql, values } = await this.sqlBuilderFor(tableName).buildCountQuery(
-      tableName,
-      query
-    )
-    const [rows] = await this.deps.query(sql, values)
-    return rows[0]?.count || 0
-  }
-
-  async insertMany<Type>(
-    tableName: string,
-    objects: Type[],
-    options?: any
-  ): Promise<QueryPersistResultInsertMany> {
-    if (!(await this.deps.tableExists(tableName))) {
-      await this.deps.createTable(tableName)
-    }
-
-    const { sql, values } = this.deps.sqlBuilder.buildInsertManyQuery(
-      tableName,
-      objects
-    )
-
-    const [result]: [{ affectedRows: number; insertId: number }] =
-      await this.deps.query(sql, values)
-    return {
-      count: result.affectedRows,
-      ids: result.insertId
-        ? Array.from(
-            { length: result.affectedRows },
-            (_, i) => result.insertId + i
-          )
-        : [],
-    }
-  }
-
-  async insertOne<Type>(
-    tableName: string,
-    object: Type,
-    options?: any
-  ): Promise<QueryPersistResultInsertOne> {
-    if (!(await this.deps.tableExists(tableName))) {
-      await this.deps.createTable(tableName)
-    }
-
-    const { sql, values } = this.deps.sqlBuilder.buildInsertOneQuery(
-      tableName,
-      object
-    )
-
-    const [result]: [{ affectedRows: number; insertId: number }] =
-      await this.deps.query(sql, values)
-    return {
-      count: result.affectedRows,
-      id: result.insertId,
-    }
-  }
-
-  async updateMany(
-    tableName: string,
-    querySelect: QuerySelection,
-    queryUpdate: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    if (!(await this.deps.tableExists(tableName))) {
-      return { count: 0 }
-    }
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildUpdateQuery(tableName, querySelect, queryUpdate)
-    if (!sql) {
-      return { count: 0 }
-    }
-    const [result]: [{ affectedRows: number }] = await this.deps.query(
-      sql,
-      values
-    )
-    return { count: result.affectedRows }
-  }
-
-  async updateOne(
-    tableName: string,
-    querySelect: QuerySelection,
-    queryUpdate: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    if (!(await this.deps.tableExists(tableName))) {
-      return { count: 0 }
-    }
-
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildUpdateQuery(tableName, querySelect, queryUpdate, true)
-    if (!sql) {
-      return { count: 0 }
-    }
-    const [result]: [{ affectedRows: number }] = await this.deps.query(
-      sql,
-      values
-    )
-    return { count: result.affectedRows }
-  }
-
-  async upsertMany(
-    tableName: string,
-    filter: QuerySelection,
-    update: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResultUpsert> {
-    if (!(await this.deps.tableExists(tableName))) {
-      await this.deps.createTable(tableName)
-    }
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildUpdateQuery(tableName, filter, update)
-    // With nothing to set there is no UPDATE to report a match, so look for one
-    if (!sql) {
-      if (await this.findOne(tableName, filter)) {
-        return { count: 0, upsertedCount: 0 }
-      }
-    } else {
-      const [updated] = await this.deps.query(sql, values)
-      if (updated.affectedRows > 0) {
-        return { count: updated.affectedRows, upsertedCount: 0 }
-      }
-    }
-    const insertDoc = {
-      ...this._extractEqualityFields(filter),
-      ...(update.$set ?? {}),
-      ...(update.$setOnInsert ?? {}),
-    }
-    const insertResult = await this.insertOne(tableName, insertDoc, options)
-    return {
-      count: insertResult.count,
-      upsertedCount: insertResult.count,
-      upsertedId: insertResult.id,
-    }
-  }
-
-  async upsertOne(
-    tableName: string,
-    filter: QuerySelection,
-    update: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResultUpsert> {
-    if (!(await this.deps.tableExists(tableName))) {
-      await this.deps.createTable(tableName)
-    }
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildUpdateQuery(tableName, filter, update, true)
-    // With nothing to set there is no UPDATE to report a match, so look for one
-    if (!sql) {
-      if (await this.findOne(tableName, filter)) {
-        return { count: 0, upsertedCount: 0 }
-      }
-    } else {
-      const [updated] = await this.deps.query(sql, values)
-      if (updated.affectedRows > 0) {
-        return { count: updated.affectedRows, upsertedCount: 0 }
-      }
-    }
-    const insertDoc = {
-      ...this._extractEqualityFields(filter),
-      ...(update.$set ?? {}),
-      ...(update.$setOnInsert ?? {}),
-    }
-    const insertResult = await this.insertOne(tableName, insertDoc, options)
-    return {
-      count: insertResult.count,
-      upsertedCount: insertResult.count,
-      upsertedId: insertResult.id,
-    }
-  }
-
-  async deleteMany(
-    tableName: string,
-    query: QuerySelection,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    if (!(await this.deps.tableExists(tableName))) {
-      return { count: 0 }
-    }
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildDeleteQuery(tableName, query)
-    const [result]: [{ affectedRows: number }] = await this.deps.query(
-      sql,
-      values
-    )
-    return { count: result.affectedRows }
-  }
-
-  async deleteOne(
-    tableName: string,
-    query: QuerySelection,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    if (!(await this.deps.tableExists(tableName))) {
-      return { count: 0 }
-    }
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildDeleteQuery(tableName, query, true)
-    const [result]: [{ affectedRows: number }] = await this.deps.query(
-      sql,
-      values
-    )
-    return { count: result.affectedRows }
-  }
-
-  async findGroup<Type>(
-    tableName: string,
-    groupFields: string[],
-    query?: QuerySelection
-  ): Promise<Type[]> {
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildFindGroupQuery(tableName, groupFields, query)
-    const [rows] = await this.deps.query(sql, values)
-    return rows as Type[]
-  }
-
-  async groupCount(
-    tableName: string,
-    groupFields: string[],
-    query?: QuerySelection
-  ): Promise<Array<{ _id: any; count: number }>> {
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildGroupCountQuery(tableName, groupFields, query)
-    const [rows] = await this.deps.query(sql, values)
-
-    // Transform rows to include _id as an object with group fields
-    const result = rows.map((row: any) => {
-      const _id = groupFields.reduce((acc, field) => {
-        acc[field] = row[field]
-        return acc
-      }, {} as any)
-      return { _id, count: row.count }
-    })
-
-    return result
-  }
-
-  private _extractEqualityFields(filter: QuerySelection): Record<string, any> {
-    const doc: Record<string, any> = {}
-    for (const [key, val] of Object.entries(filter)) {
-      // Logical operators such as $or are conditions, not fields of the new document
-      if (key.startsWith('$')) continue
-      if (val !== null && typeof val === 'object' && !Array.isArray(val))
-        continue
-      doc[key] = val
-    }
-    return doc
-  }
-
-  private filterFields(row: any, fields: Record<string, number>): any {
-    const includeMode = Object.values(fields).some((v) => v === 1)
-    const excludeMode = Object.values(fields).some((v) => v === 0)
-
-    if (includeMode && excludeMode) {
-      throw new Error('Cannot mix include (1) and exclude (0) in fields option')
-    }
-
-    const pathsToRemove: string[] = []
-
-    if (includeMode) {
-      // Convert include mode to exclude mode
-      this.collectPathsToRemove(row, '', fields, pathsToRemove)
-    } else {
-      // Exclude mode: collect paths to remove
-      for (const [path, exclude] of Object.entries(fields)) {
-        if (exclude === 0) {
-          pathsToRemove.push(path)
-        }
-      }
-    }
-
-    // Remove paths
-    for (const path of pathsToRemove) {
-      ObjectPathAccessor.unsetPath(path, row)
-    }
-
-    return row
-  }
-
-  private collectPathsToRemove(
-    obj: any,
-    currentPath: string,
-    fields: Record<string, number>,
-    pathsToRemove: string[]
-  ): void {
-    if (typeof obj !== 'object' || obj === null) {
-      return
-    }
-
-    for (const key in obj) {
-      const newPath = currentPath ? `${currentPath}.${key}` : key
-      if (fields[newPath] !== 1) {
-        pathsToRemove.push(newPath)
-      } else if (typeof obj[key] === 'object') {
-        this.collectPathsToRemove(obj[key], newPath, fields, pathsToRemove)
-      }
-    }
-  }
-}
-
-export class DataSourceMysql implements DataSourceInterface {
+export class DataSourceMysql
+  extends MysqlForwardingDataSource
+  implements DataSourceInterface
+{
   private pool: Pool
   private config: DataSourceMysqlConfig
   private sqlBuilder: MysqlSqlBuilder
-  private columnExistsCache: Map<string, boolean> = new Map()
-  private indexExistsCache: Map<string, boolean> = new Map()
-  private tableExistsCache: Map<string, boolean> = new Map()
   private bulkPool: Pool | null = null
-  private queryOps: MysqlQueryOperations
+  protected queryOps: MysqlQueryOperations
+  private schemaManager: MysqlSchemaManager
   // Count of currently outstanding MysqlTransactionLease instances issued by transactionStart().
   // DataSourceRegistry consults hasActiveLeases() before closing this instance's pool so an
   // in-progress lease on another concurrent caller is never torn out from under it.
   private activeLeaseCount = 0
 
   constructor(config: DataSourceMysqlConfig) {
+    super()
     this.config = config
     this.pool = createPool(this.toPoolOptions(this.config))
     this.sqlBuilder = new MysqlSqlBuilder()
+    this.schemaManager = new MysqlSchemaManager({
+      query: (sql, values) => this.query(sql, values),
+      tableExists: (tableName) => this.tableExists(tableName),
+      columnExists: (tableName, columnName) =>
+        this.columnExists(tableName, columnName),
+      indexExists: (tableName, indexName) =>
+        this.indexExists(tableName, indexName),
+      createTable: (tableName) => this.createTable(tableName),
+      sqlBuilder: this.sqlBuilder,
+    })
     this.queryOps = new MysqlQueryOperations({
       query: (sql, values) => this.pool.query(sql, values),
       tableExists: (tableName) => this.tableExists(tableName),
@@ -506,119 +116,6 @@ export class DataSourceMysql implements DataSourceInterface {
 
   async execute(sql: string, values?: any[]): Promise<any> {
     return this.query(sql, values)
-  }
-
-  async find<Type>(
-    tableName: string,
-    query?: QuerySelection,
-    options?: QuerySelectionOptions
-  ): Promise<Type[]> {
-    return this.queryOps.find<Type>(tableName, query, options)
-  }
-
-  async findOne<Type>(
-    tableName: string,
-    query?: QuerySelection,
-    options?: QuerySelectionOptions
-  ): Promise<Type | null> {
-    return this.queryOps.findOne<Type>(tableName, query, options)
-  }
-
-  async count(
-    tableName: string,
-    query?: QuerySelection,
-    options?: QuerySelectionOptions
-  ): Promise<number> {
-    return this.queryOps.count(tableName, query, options)
-  }
-
-  async insertMany<Type>(
-    tableName: string,
-    objects: Type[],
-    options?: any
-  ): Promise<QueryPersistResultInsertMany> {
-    return this.queryOps.insertMany<Type>(tableName, objects, options)
-  }
-
-  async insertOne<Type>(
-    tableName: string,
-    object: Type,
-    options?: any
-  ): Promise<QueryPersistResultInsertOne> {
-    return this.queryOps.insertOne<Type>(tableName, object, options)
-  }
-
-  async updateMany(
-    tableName: string,
-    querySelect: QuerySelection,
-    queryUpdate: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    return this.queryOps.updateMany(
-      tableName,
-      querySelect,
-      queryUpdate,
-      options
-    )
-  }
-
-  async updateOne(
-    tableName: string,
-    querySelect: QuerySelection,
-    queryUpdate: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    return this.queryOps.updateOne(tableName, querySelect, queryUpdate, options)
-  }
-
-  async upsertMany(
-    tableName: string,
-    filter: QuerySelection,
-    update: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResultUpsert> {
-    return this.queryOps.upsertMany(tableName, filter, update, options)
-  }
-
-  async upsertOne(
-    tableName: string,
-    filter: QuerySelection,
-    update: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResultUpsert> {
-    return this.queryOps.upsertOne(tableName, filter, update, options)
-  }
-
-  async deleteMany(
-    tableName: string,
-    query: QuerySelection,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    return this.queryOps.deleteMany(tableName, query, options)
-  }
-
-  async deleteOne(
-    tableName: string,
-    query: QuerySelection,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    return this.queryOps.deleteOne(tableName, query, options)
-  }
-
-  async findGroup<Type>(
-    tableName: string,
-    groupFields: string[],
-    query?: QuerySelection
-  ): Promise<Type[]> {
-    return this.queryOps.findGroup<Type>(tableName, groupFields, query)
-  }
-
-  async groupCount(
-    tableName: string,
-    groupFields: string[],
-    query?: QuerySelection
-  ): Promise<Array<{ _id: any; count: number }>> {
-    return this.queryOps.groupCount(tableName, groupFields, query)
   }
 
   async bulkWrite(
@@ -776,31 +273,14 @@ export class DataSourceMysql implements DataSourceInterface {
   }
 
   async columnExists(tableName: string, columnName: string): Promise<boolean> {
-    const cacheKey = `${tableName}.${columnName}`
-    if (this.columnExistsCache.has(cacheKey)) {
-      return this.columnExistsCache.get(cacheKey)!
-    }
-    const query = this.sqlBuilder.buildColumnExistsQuery()
-    const [rows] = await this.query(query, [tableName, columnName])
-    const exists = rows[0].count > 0
-    if (exists) this.columnExistsCache.set(cacheKey, exists)
-    return exists
+    return this.schemaManager.columnExists(tableName, columnName)
   }
 
   private async indexExists(
     tableName: string,
     indexName: string
   ): Promise<boolean> {
-    const cacheKey = `${tableName}.${indexName}`
-    if (this.indexExistsCache.has(cacheKey)) {
-      return true
-    }
-
-    const query = this.sqlBuilder.buildIndexExistsQuery()
-    const [rows] = await this.query(query, [tableName, indexName])
-    const exists = rows[0].count > 0
-    if (exists) this.indexExistsCache.set(cacheKey, exists)
-    return exists
+    return this.schemaManager.indexExists(tableName, indexName)
   }
 
   async createIndex(
@@ -808,90 +288,23 @@ export class DataSourceMysql implements DataSourceInterface {
     indexSpec: IndexSpec | string,
     options?: IndexOptions
   ): Promise<any> {
-    if (!(await this.tableExists(tableName))) {
-      await this.createTable(tableName)
-    }
-
-    const sanitizedTableName = this.sqlBuilder.sanitizeIdentifier(tableName)
-    let indexName = options?.name || 'index_' + Date.now()
-
-    if (typeof indexSpec === 'string') {
-      indexSpec = { [indexSpec]: -1 }
-    }
-
-    let columns = {}
-    for (const [field, order] of Object.entries(indexSpec)) {
-      const formattedField = this.formatNestedColumnName(field)
-      const sanitizedField = this.sqlBuilder.sanitizeIdentifier(formattedField)
-      const suffix = options?.lowercase ? GENERATED_COLUMN_LOWERCASE_SUFFIX : ''
-      const generatedColumnName =
-        GENERATED_COLUMN_PREFIX + sanitizedField + suffix
-
-      columns[generatedColumnName] = order
-
-      if (!(await this.columnExists(sanitizedTableName, generatedColumnName))) {
-        const explicitTypeHint =
-          typeof options?.typeHint === 'object'
-            ? options.typeHint[field]
-            : options?.typeHint
-        // Fields ending in "id" default to the internal generated-id sizing, but an
-        // explicit typeHint (e.g. for external ids like a Stripe customer id) opts out
-        const isIdField = !explicitTypeHint && /id$/i.test(field)
-        const size = isIdField ? JDOC_ID_SIZE : COLUMN_SIZE_DEFAULT
-        const typeHint = isIdField ? 'char' : explicitTypeHint
-        const collation = isIdField
-          ? 'CHARACTER SET ascii COLLATE ascii_bin'
-          : ''
-
-        const createColumnText = this.sqlBuilder.buildCreateColumnQuery(
-          sanitizedTableName,
-          generatedColumnName,
-          field,
-          size,
-          collation,
-          typeHint,
-          options?.lowercase
-        )
-        await this.query(createColumnText)
-      }
-    }
-    const columnsSql = Object.keys(columns)
-      .map((specColumn) => {
-        const order = columns[specColumn] === -1 ? 'DESC' : 'ASC'
-        return `${specColumn} ${order}`
-      })
-      .join(', ')
-
-    if (!(await this.indexExists(sanitizedTableName, indexName))) {
-      const indexText = this.sqlBuilder.buildCreateIndexQuery(
-        sanitizedTableName,
-        indexName,
-        columnsSql,
-        !!options?.unique
-      )
-      await this.query(indexText)
-    }
+    return this.schemaManager.createIndex(tableName, indexSpec, options)
   }
 
   async dropIndex(tableName: string, indexName: string): Promise<any> {
-    const sql = this.sqlBuilder.buildDropIndexQuery(tableName, indexName)
-    await this.query(sql)
+    return this.schemaManager.dropIndex(tableName, indexName)
   }
 
   async dropIndexes(tableName: string): Promise<any> {
-    const sanitizedTableName = this.sqlBuilder.sanitizeIdentifier(tableName)
+    return this.schemaManager.dropIndexes(tableName)
+  }
 
-    const query = this.sqlBuilder.buildGetIndexesQuery()
-    const [rows] = await this.query(query, [tableName])
+  async tableExists(tableName: string): Promise<boolean> {
+    return this.schemaManager.tableExists(tableName)
+  }
 
-    for (const row of rows) {
-      const indexName = row.INDEX_NAME
-      const dropIndexQuery = this.sqlBuilder.buildDropIndexQuery(
-        sanitizedTableName,
-        indexName
-      )
-      await this.query(dropIndexQuery)
-    }
+  async createTable(tableName: string): Promise<void> {
+    return this.schemaManager.createTable(tableName)
   }
 
   async close(): Promise<void> {
@@ -900,33 +313,6 @@ export class DataSourceMysql implements DataSourceInterface {
       await this.bulkPool.end()
       this.bulkPool = null
     }
-  }
-
-  async tableExists(tableName: string): Promise<boolean> {
-    if (this.tableExistsCache.has(tableName)) {
-      return this.tableExistsCache.get(tableName)!
-    }
-
-    const query = this.sqlBuilder.buildTableExistsQuery()
-    const [rows] = await this.query(query, [tableName])
-    const exists = rows[0].count > 0
-    if (exists) this.tableExistsCache.set(tableName, exists)
-    return exists
-  }
-
-  async createTable(tableName: string): Promise<void> {
-    if (await this.tableExists(tableName)) {
-      throw new Error(`Table ${tableName} already exists`)
-    }
-
-    const sql = this.sqlBuilder.buildCreateTableQuery(
-      tableName,
-      JDOC_ID_PROP,
-      JDOC_ID_SIZE
-    )
-    await this.query(sql)
-
-    this.tableExistsCache.set(tableName, true)
   }
 
   // Atomic increment-and-read counter. Routed around MysqlQueryOperations/deps.query because it
@@ -996,10 +382,6 @@ export class DataSourceMysql implements DataSourceInterface {
     return this.pool.query(sql, values)
   }
 
-  private formatNestedColumnName(field: string): string {
-    return field.replace(/\./g, '_')
-  }
-
   // Strips config keys that DataSourceMysql itself consumes (e.g. ensureDatabase) but that
   // mysql2's createPool() does not recognise - see the CUSTOM_CONFIG_KEYS comment above.
   private toPoolOptions(config: DataSourceMysqlConfig): PoolOptions {
@@ -1008,264 +390,6 @@ export class DataSourceMysql implements DataSourceInterface {
       delete poolConfig[key]
     }
     return poolConfig
-  }
-}
-
-// Exclusive lease over a single PoolConnection with its own open transaction, issued by
-// DataSourceMysql.transactionStart(). Every plain query issued through a lease routes onto that
-// dedicated connection; concurrent callers on the same DataSourceMysql instance never see each
-// other's transaction state (the bug this class exists to fix). Schema-existence caches and DDL
-// (createTable/createIndex/etc) are delegated back to the parent - they are cheap-to-keep shared
-// resources, and MySQL commits DDL implicitly regardless of any open application transaction.
-class MysqlTransactionLease implements DataSourceInterface {
-  private closed = false
-  private queryOps: MysqlQueryOperations
-  private sqlBuilder = new MysqlSqlBuilder()
-
-  constructor(
-    private parent: DataSourceMysql,
-    private connection: PoolConnection
-  ) {
-    this.queryOps = new MysqlQueryOperations({
-      query: (sql, values) => connection.query(sql, values),
-      tableExists: (tableName) => parent.tableExists(tableName),
-      columnExists: (tableName, columnName) =>
-        parent.columnExists(tableName, columnName),
-      createTable: (tableName) => parent.createTable(tableName),
-      sqlBuilder: new MysqlSqlBuilder(),
-    })
-  }
-
-  private assertOpen(): void {
-    if (this.closed) {
-      throw new Error(
-        'This transaction lease has already been committed or rolled back'
-      )
-    }
-  }
-
-  async connect(): Promise<DataSourceInterface> {
-    return this
-  }
-
-  async createDatabase(databaseName: string, options?: any): Promise<void> {
-    return this.parent.createDatabase(databaseName, options)
-  }
-
-  async dropDatabase(databaseName: string, options?: any): Promise<void> {
-    return this.parent.dropDatabase(databaseName, options)
-  }
-
-  async execute(sql: string, values?: any[]): Promise<any> {
-    this.assertOpen()
-    return this.connection.query(sql, values)
-  }
-
-  async find<Type>(
-    tableName: string,
-    query?: QuerySelection,
-    options?: QuerySelectionOptions
-  ): Promise<Type[]> {
-    this.assertOpen()
-    return this.queryOps.find<Type>(tableName, query, options)
-  }
-
-  async findOne<Type>(
-    tableName: string,
-    query?: QuerySelection,
-    options?: QuerySelectionOptions
-  ): Promise<Type | null> {
-    this.assertOpen()
-    return this.queryOps.findOne<Type>(tableName, query, options)
-  }
-
-  async count(
-    tableName: string,
-    query?: QuerySelection,
-    options?: QuerySelectionOptions
-  ): Promise<number> {
-    this.assertOpen()
-    return this.queryOps.count(tableName, query, options)
-  }
-
-  async insertMany<Type>(
-    tableName: string,
-    objects: Type[],
-    options?: any
-  ): Promise<QueryPersistResultInsertMany> {
-    this.assertOpen()
-    return this.queryOps.insertMany<Type>(tableName, objects, options)
-  }
-
-  async insertOne<Type>(
-    tableName: string,
-    object: Type,
-    options?: any
-  ): Promise<QueryPersistResultInsertOne> {
-    this.assertOpen()
-    return this.queryOps.insertOne<Type>(tableName, object, options)
-  }
-
-  async updateMany(
-    tableName: string,
-    querySelect: QuerySelection,
-    queryUpdate: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    this.assertOpen()
-    return this.queryOps.updateMany(
-      tableName,
-      querySelect,
-      queryUpdate,
-      options
-    )
-  }
-
-  async updateOne(
-    tableName: string,
-    querySelect: QuerySelection,
-    queryUpdate: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    this.assertOpen()
-    return this.queryOps.updateOne(tableName, querySelect, queryUpdate, options)
-  }
-
-  async upsertMany(
-    tableName: string,
-    filter: QuerySelection,
-    update: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResultUpsert> {
-    this.assertOpen()
-    return this.queryOps.upsertMany(tableName, filter, update, options)
-  }
-
-  async upsertOne(
-    tableName: string,
-    filter: QuerySelection,
-    update: QueryUpdate,
-    options?: any
-  ): Promise<QueryPersistResultUpsert> {
-    this.assertOpen()
-    return this.queryOps.upsertOne(tableName, filter, update, options)
-  }
-
-  // Runs both statements on this lease's own already-dedicated connection - no separate
-  // getConnection()/release() needed since the lease owns the connection for its whole
-  // lifetime. See DataSourceMysql.incrementCounter for why both statements must share a connection.
-  async incrementCounter(
-    tableName: string,
-    counterName: string,
-    options?: any
-  ): Promise<number> {
-    this.assertOpen()
-    if (!(await this.parent.tableExists(tableName))) {
-      await this.parent.createTable(tableName)
-    }
-    const { upsertSql, upsertValues, selectSql } =
-      this.sqlBuilder.buildIncrementCounterQuery(tableName, counterName)
-    await this.connection.query(upsertSql, upsertValues)
-    const [rows] = await this.connection.query(selectSql)
-    return (rows as { seq: number }[])[0].seq
-  }
-
-  async deleteMany(
-    tableName: string,
-    query: QuerySelection,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    this.assertOpen()
-    return this.queryOps.deleteMany(tableName, query, options)
-  }
-
-  async deleteOne(
-    tableName: string,
-    query: QuerySelection,
-    options?: any
-  ): Promise<QueryPersistResult> {
-    this.assertOpen()
-    return this.queryOps.deleteOne(tableName, query, options)
-  }
-
-  async findGroup<Type>(
-    tableName: string,
-    groupFields: string[],
-    query?: QuerySelection
-  ): Promise<Type[]> {
-    this.assertOpen()
-    return this.queryOps.findGroup<Type>(tableName, groupFields, query)
-  }
-
-  async groupCount(
-    tableName: string,
-    groupFields: string[],
-    query?: QuerySelection
-  ): Promise<Array<{ _id: any; count: number }>> {
-    this.assertOpen()
-    return this.queryOps.groupCount(tableName, groupFields, query)
-  }
-
-  async bulkWrite(
-    tableName: string,
-    ops: BulkWriteOp[],
-    options?: any
-  ): Promise<QueryPersistResultBulk> {
-    // bulkWrite is always its own atomic unit on the dedicated bulkPool - see the comment on
-    // DataSourceMysql.getBulkPool(). It never participates in this lease's transaction.
-    return this.parent.bulkWrite(tableName, ops, options)
-  }
-
-  async drop(tableName: string): Promise<any> {
-    return this.parent.drop(tableName)
-  }
-
-  async createIndex(
-    tableName: string,
-    indexSpec: IndexSpec | string,
-    options?: IndexOptions
-  ): Promise<any> {
-    return this.parent.createIndex(tableName, indexSpec, options)
-  }
-
-  async dropIndex(tableName: string, indexName: string): Promise<any> {
-    return this.parent.dropIndex(tableName, indexName)
-  }
-
-  async dropIndexes(tableName: string): Promise<any> {
-    return this.parent.dropIndexes(tableName)
-  }
-
-  async transactionStart(): Promise<DataSourceInterface> {
-    throw new Error(
-      'This datasource instance is already a transaction lease - nested transactions are not supported'
-    )
-  }
-
-  async transactionCommit(): Promise<void> {
-    this.assertOpen()
-    await this.connection.commit()
-    this.connection.release()
-    this.closed = true
-    this.parent.releaseLease()
-  }
-
-  async transactionRollback(): Promise<void> {
-    this.assertOpen()
-    await this.connection.rollback()
-    this.connection.release()
-    this.closed = true
-    this.parent.releaseLease()
-  }
-
-  async close(): Promise<void> {
-    // Some generic code paths call close() defensively on any DataSourceInterface. A lease is
-    // closed via transactionCommit()/transactionRollback(), not close() - warn rather than throw
-    // so those defensive callers don't blow up.
-    console.warn(
-      '[MysqlTransactionLease] close() called - leases are closed via transactionCommit()/' +
-        'transactionRollback(). Ignoring.'
-    )
   }
 }
 

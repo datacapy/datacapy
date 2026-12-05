@@ -1,5 +1,9 @@
 // cspell:ignore Conn
 import { DataSourceMysql } from './mysql'
+import {
+  MysqlSchemaManager,
+  MysqlSchemaManagerDeps,
+} from './mysql/mysql-schema-manager'
 import { createPool as mysqlCreatePool } from 'mysql2/promise'
 
 import { JSON_DOCUMENT_COLUMN_NAME } from './mysql/mysql-constants'
@@ -206,25 +210,28 @@ describe('DataSourceMysql', () => {
   })
 
   describe('formatNestedColumnName', () => {
+    // Formatting is pure, so no datasource dependencies are needed
+    const schemaManager = new MysqlSchemaManager({} as MysqlSchemaManagerDeps)
+
     it('should replace dots with underscores for simple nested path', () => {
-      const result = (dataSource as any).formatNestedColumnName('address.city')
+      const result = schemaManager.formatNestedColumnName('address.city')
       expect(result).toBe('address_city')
     })
 
     it('should replace dots with underscores for deeply nested path', () => {
-      const result = (dataSource as any).formatNestedColumnName(
+      const result = schemaManager.formatNestedColumnName(
         'user.profile.preferences.theme'
       )
       expect(result).toBe('user_profile_preferences_theme')
     })
 
     it('should handle single-level field names without changes', () => {
-      const result = (dataSource as any).formatNestedColumnName('name')
+      const result = schemaManager.formatNestedColumnName('name')
       expect(result).toBe('name')
     })
 
     it('should handle field names with multiple consecutive dots', () => {
-      const result = (dataSource as any).formatNestedColumnName('a..b.c')
+      const result = schemaManager.formatNestedColumnName('a..b.c')
       expect(result).toBe('a__b_c')
     })
   })
@@ -1082,6 +1089,33 @@ describe('DataSourceMysql', () => {
         password: 'test',
         database: 'testdb',
       })
+    })
+
+    it.each([
+      ['find', ['users']],
+      ['findOne', ['users']],
+      ['count', ['users']],
+      ['insertMany', ['users', []]],
+      ['insertOne', ['users', {}]],
+      ['updateMany', ['users', {}, {}]],
+      ['updateOne', ['users', {}, {}]],
+      ['upsertMany', ['users', {}, {}]],
+      ['upsertOne', ['users', {}, {}]],
+      ['deleteMany', ['users', {}]],
+      ['deleteOne', ['users', {}]],
+      ['findGroup', ['users', ['a']]],
+      ['groupCount', ['users', ['a']]],
+    ])('rejects %s on a closed lease', async (method, args) => {
+      const lease = await dataSource.transactionStart()
+      await lease.transactionCommit()
+
+      // Calling outside expect() would surface a synchronous throw as a test failure
+      const result = (lease as any)[method](...args)
+
+      await expect(result).rejects.toThrow(
+        'This transaction lease has already been committed or rolled back'
+      )
+      expect(mockConn.query).not.toHaveBeenCalled()
     })
 
     it('gives two concurrent transactionStart() calls independent leases on independent connections', async () => {
