@@ -59,7 +59,9 @@ await repo.updateOne({ id }, { $pullAll: { tags: ['obsolete', 'wip'] } })
 
 ## Implementation
 
-All operators are handled in `buildSetClause()` in
-[`src/data-source/mysql/mysql-sql-builder.ts`](../src/data-source/mysql/mysql-sql-builder.ts).
+`buildSetClause()` in
+[`src/data-source/mysql/mysql-sql-builder.ts`](../src/data-source/mysql/mysql-sql-builder.ts)
+looks up a handler for each operator. The handlers and their registry are in
+[`src/data-source/mysql/mysql-update-operators/`](../src/data-source/mysql/mysql-update-operators/).
 Tests live in
 [`src/data-source/mysql/mysql-sql-builder/update.test.ts`](../src/data-source/mysql/mysql-sql-builder/update.test.ts).
