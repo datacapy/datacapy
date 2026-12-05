@@ -75,7 +75,8 @@ and any conditions inside them.
 All three data sources expose identical semantics:
 
 - **MySQL**: attempts `UPDATE ... WHERE <filter>` first; on 0 rows affected,
-  falls back to `INSERT`
+  falls back to `INSERT`. With nothing to set (only `$setOnInsert`), it looks
+  for a match with a `SELECT` and inserts only if there is none
 - **Redis**: scans in-memory docs for a match; on miss, calls `insertOne`
 - **MongoDB**: delegates to the driver's native `{ upsert: true }` option
 

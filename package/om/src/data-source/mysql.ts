@@ -238,11 +238,16 @@ class MysqlQueryOperations {
     const { sql, values } = await this.sqlBuilderFor(
       tableName
     ).buildUpdateQuery(tableName, filter, update)
-    const affectedRows = sql
-      ? (await this.deps.query(sql, values))[0].affectedRows
-      : 0
-    if (affectedRows > 0) {
-      return { count: affectedRows, upsertedCount: 0 }
+    // With nothing to set there is no UPDATE to report a match, so look for one
+    if (!sql) {
+      if (await this.findOne(tableName, filter)) {
+        return { count: 0, upsertedCount: 0 }
+      }
+    } else {
+      const [updated] = await this.deps.query(sql, values)
+      if (updated.affectedRows > 0) {
+        return { count: updated.affectedRows, upsertedCount: 0 }
+      }
     }
     const insertDoc = {
       ...this._extractEqualityFields(filter),
@@ -269,11 +274,16 @@ class MysqlQueryOperations {
     const { sql, values } = await this.sqlBuilderFor(
       tableName
     ).buildUpdateQuery(tableName, filter, update, true)
-    const affectedRows = sql
-      ? (await this.deps.query(sql, values))[0].affectedRows
-      : 0
-    if (affectedRows > 0) {
-      return { count: affectedRows, upsertedCount: 0 }
+    // With nothing to set there is no UPDATE to report a match, so look for one
+    if (!sql) {
+      if (await this.findOne(tableName, filter)) {
+        return { count: 0, upsertedCount: 0 }
+      }
+    } else {
+      const [updated] = await this.deps.query(sql, values)
+      if (updated.affectedRows > 0) {
+        return { count: updated.affectedRows, upsertedCount: 0 }
+      }
     }
     const insertDoc = {
       ...this._extractEqualityFields(filter),
