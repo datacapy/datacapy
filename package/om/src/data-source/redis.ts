@@ -281,7 +281,9 @@ export class DataSourceRedis implements DataSourceInterface {
           if (this.matchesOperators(value, operand)) return false
           break
         default:
-          break
+          // Fail closed: skipping an unknown operator would match every document, including for
+          // updates and deletes
+          throw new Error(`Invalid query operator: ${op}`)
       }
     }
     return true

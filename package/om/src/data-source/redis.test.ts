@@ -1695,4 +1695,25 @@ describe('DataSourceRedis', () => {
       }
     )
   })
+
+  describe('unsupported query operators', () => {
+    it.each([
+      ['$regex', { name: { $regex: 'Kid' } }],
+      ['$bogus', { name: { $not: { $bogus: 1 } } }],
+      ['$gt2', { $or: [{ year: { $gt2: 1 } }] }],
+    ])('rejects %s and changes nothing', async (operator, query) => {
+      const ds = await buildConnectedDataSource()
+      await seed(ds, 'album', albums)
+      const message = `Invalid query operator: ${operator}`
+
+      await expect(ds.find('album', query)).rejects.toThrow(message)
+      await expect(
+        ds.updateMany('album', query, { $set: { name: 'x' } })
+      ).rejects.toThrow(message)
+      await expect(ds.deleteMany('album', query)).rejects.toThrow(message)
+
+      expect(await ds.count('album')).toBe(albums.length)
+      expect(await ds.count('album', { name: 'x' })).toBe(0)
+    })
+  })
 })
