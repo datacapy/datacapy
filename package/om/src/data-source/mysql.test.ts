@@ -1133,4 +1133,66 @@ describe('DataSourceMysql', () => {
       expect(mockConn.release).not.toHaveBeenCalled()
     })
   })
+
+  describe('concurrent queries on different tables', () => {
+    let checks: [string, string][]
+
+    beforeEach(() => {
+      checks = []
+      jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
+      jest
+        .spyOn(dataSource, 'columnExists' as any)
+        .mockImplementation(async (...args: unknown[]) => {
+          checks.push([args[0] as string, args[1] as string])
+          await new Promise((resolve) => setImmediate(resolve))
+          return false
+        })
+    })
+
+    const expectChecksOnOwnTable = () => {
+      const tablesFor = (prefix: string) =>
+        checks
+          .filter(([, column]) => column.startsWith(prefix))
+          .map(([table]) => table)
+      expect(tablesFor('gen_a')).not.toHaveLength(0)
+      expect(tablesFor('gen_b')).not.toHaveLength(0)
+      expect(new Set(tablesFor('gen_a'))).toEqual(new Set(['alpha']))
+      expect(new Set(tablesFor('gen_b'))).toEqual(new Set(['beta']))
+    }
+
+    const alphaQuery = { a1: 'x', a2: 'x', a3: 'x' }
+    const betaQuery = { b1: 'x', b2: 'x', b3: 'x' }
+
+    it('checks generated columns on its own table for concurrent finds', async () => {
+      mockQuery.mockResolvedValue([[], []])
+
+      await Promise.all([
+        dataSource.find('alpha', alphaQuery),
+        dataSource.find('beta', betaQuery),
+      ])
+
+      expectChecksOnOwnTable()
+    })
+
+    it('checks generated columns on its own table for concurrent bulkWrites', async () => {
+      const createPool = mysqlCreatePool as jest.Mock
+      createPool.mockReturnValue({
+        query: mockQuery,
+        getConnection: jest.fn().mockResolvedValue({
+          beginTransaction: jest.fn(),
+          query: jest.fn().mockResolvedValue([{ affectedRows: 0 }, []]),
+          commit: jest.fn(),
+          rollback: jest.fn(),
+          release: jest.fn(),
+        }),
+      })
+
+      await Promise.all([
+        dataSource.bulkWrite('alpha', [{ deleteMany: { filter: alphaQuery } }]),
+        dataSource.bulkWrite('beta', [{ deleteMany: { filter: betaQuery } }]),
+      ])
+
+      expectChecksOnOwnTable()
+    })
+  })
 })
