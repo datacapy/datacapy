@@ -523,7 +523,7 @@ describe('DataSourceMysql', () => {
       jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
       jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
       mockQuery
-        .mockResolvedValueOnce([{ affectedRows: 0 }])
+        .mockResolvedValueOnce([[]])
         .mockResolvedValueOnce([{ affectedRows: 1, insertId: 9 }])
 
       await dataSource.upsertOne(
@@ -543,20 +543,21 @@ describe('DataSourceMysql', () => {
       })
     })
 
-    it('should skip the UPDATE query entirely and go straight to INSERT when the update is $setOnInsert-only', async () => {
+    it('should run no UPDATE, only a lookup then an INSERT, when the update is $setOnInsert-only', async () => {
       jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
       jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
-      mockQuery.mockResolvedValueOnce([{ affectedRows: 1, insertId: 3 }])
+      mockQuery
+        .mockResolvedValueOnce([[]])
+        .mockResolvedValueOnce([{ affectedRows: 1, insertId: 3 }])
 
       const result = await dataSource.upsertOne(
         'fxRates',
         { currency: 'JPY' },
         { $setOnInsert: { _id: 'jpy1', baseCurrency: 'GBP', currency: 'JPY' } }
       )
-      expect(mockQuery).toHaveBeenCalledTimes(1)
-      expect((mockQuery.mock.calls[0][0] as string).toUpperCase()).toContain(
-        'INSERT'
-      )
+      expect(
+        mockQuery.mock.calls.map((c) => (c[0] as string).trim().split(' ')[0])
+      ).toEqual(['SELECT', 'INSERT'])
       expect(result).toEqual({
         count: 1,
         upsertedCount: 1,
@@ -683,20 +684,21 @@ describe('DataSourceMysql', () => {
       )
     })
 
-    it('should skip the UPDATE query entirely and go straight to INSERT when the update is $setOnInsert-only', async () => {
+    it('should run no UPDATE, only a lookup then an INSERT, when the update is $setOnInsert-only', async () => {
       jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
       jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
-      mockQuery.mockResolvedValueOnce([{ affectedRows: 1, insertId: 4 }])
+      mockQuery
+        .mockResolvedValueOnce([[]])
+        .mockResolvedValueOnce([{ affectedRows: 1, insertId: 4 }])
 
       const result = await dataSource.upsertMany(
         'fxRates',
         { currency: 'CHF' },
         { $setOnInsert: { _id: 'chf1', baseCurrency: 'GBP', currency: 'CHF' } }
       )
-      expect(mockQuery).toHaveBeenCalledTimes(1)
-      expect((mockQuery.mock.calls[0][0] as string).toUpperCase()).toContain(
-        'INSERT'
-      )
+      expect(
+        mockQuery.mock.calls.map((c) => (c[0] as string).trim().split(' ')[0])
+      ).toEqual(['SELECT', 'INSERT'])
       expect(result).toEqual({
         count: 1,
         upsertedCount: 1,
@@ -1285,5 +1287,49 @@ describe('DataSourceMysql', () => {
       expect(result).toEqual({ count: 0 })
       expect(mockQuery).not.toHaveBeenCalled()
     })
+  })
+
+  describe('upsert with only $setOnInsert', () => {
+    const run = (method: 'upsertOne' | 'upsertMany') =>
+      dataSource[method](
+        'users',
+        { email: 'a@b.com' },
+        { $setOnInsert: { source: 'import' } }
+      )
+    const statements = () =>
+      mockQuery.mock.calls.map((c) => (c[0] as string).trim().split(' ')[0])
+
+    beforeEach(() => {
+      jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
+      jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
+    })
+
+    it.each(['upsertOne', 'upsertMany'] as const)(
+      '%s does not insert when a match exists',
+      async (method) => {
+        mockQuery.mockResolvedValueOnce([
+          [{ [JSON_DOCUMENT_COLUMN_NAME]: { email: 'a@b.com' } }],
+        ])
+
+        const result = await run(method)
+
+        expect(result).toEqual({ count: 0, upsertedCount: 0 })
+        expect(statements()).toEqual(['SELECT'])
+      }
+    )
+
+    it.each(['upsertOne', 'upsertMany'] as const)(
+      '%s inserts when there is no match',
+      async (method) => {
+        mockQuery
+          .mockResolvedValueOnce([[]])
+          .mockResolvedValueOnce([{ affectedRows: 1, insertId: 3 }])
+
+        const result = await run(method)
+
+        expect(result).toEqual({ count: 1, upsertedCount: 1, upsertedId: 3 })
+        expect(statements()).toEqual(['SELECT', 'INSERT'])
+      }
+    )
   })
 })
