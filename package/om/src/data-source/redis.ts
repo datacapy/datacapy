@@ -219,11 +219,12 @@ export class DataSourceRedis implements DataSourceInterface {
       if (
         clause !== null &&
         typeof clause === 'object' &&
-        !Array.isArray(clause)
+        !Array.isArray(clause) &&
+        !(clause instanceof Date)
       ) {
         if (!this.matchesOperators(docValue, clause)) return false
       } else {
-        if (docValue !== clause) return false
+        if (!this.isEqual(docValue, clause)) return false
       }
     }
     return true
@@ -231,6 +232,24 @@ export class DataSourceRedis implements DataSourceInterface {
 
   private getNestedValue(doc: Record<string, any>, path: string): any {
     return path.split('.').reduce((obj, key) => obj?.[key], doc)
+  }
+
+  private isEqual(value: any, operand: unknown): boolean {
+    return this.toComparable(value, operand) === this.toPrimitive(operand)
+  }
+
+  // A Date operand is compared by time. Documents are stored as JSON, so the stored side is the
+  // serialised string: only that exact form counts as a date, and any other string never matches.
+  private toComparable(value: any, operand: unknown): any {
+    if (!(operand instanceof Date) || value === undefined) return value
+    if (value instanceof Date) return value.getTime()
+    if (typeof value !== 'string') return NaN
+    const date = new Date(value)
+    return date.toJSON() === value ? date.getTime() : NaN
+  }
+
+  private toPrimitive(operand: unknown): any {
+    return operand instanceof Date ? operand.getTime() : operand
   }
 
   private matchesOperators(
@@ -241,28 +260,34 @@ export class DataSourceRedis implements DataSourceInterface {
       const operand = operators[op]
       switch (op) {
         case '$eq':
-          if (value !== operand) return false
+          if (!this.isEqual(value, operand)) return false
           break
         case '$ne':
-          if (value === operand) return false
+          if (this.isEqual(value, operand)) return false
           break
         case '$gt':
-          if (!(value > operand)) return false
+          if (!(this.toComparable(value, operand) > this.toPrimitive(operand)))
+            return false
           break
         case '$gte':
-          if (!(value >= operand)) return false
+          if (!(this.toComparable(value, operand) >= this.toPrimitive(operand)))
+            return false
           break
         case '$lt':
-          if (!(value < operand)) return false
+          if (!(this.toComparable(value, operand) < this.toPrimitive(operand)))
+            return false
           break
         case '$lte':
-          if (!(value <= operand)) return false
+          if (!(this.toComparable(value, operand) <= this.toPrimitive(operand)))
+            return false
           break
         case '$in':
-          if (!(operand as any[]).includes(value)) return false
+          if (!(operand as unknown[]).some((item) => this.isEqual(value, item)))
+            return false
           break
         case '$nin':
-          if ((operand as any[]).includes(value)) return false
+          if ((operand as unknown[]).some((item) => this.isEqual(value, item)))
+            return false
           break
         case '$exists':
           if (operand && value === undefined) return false

@@ -1716,4 +1716,46 @@ describe('DataSourceRedis', () => {
       expect(await ds.count('album', { name: 'x' })).toBe(0)
     })
   })
+
+  describe('Date query values', () => {
+    const jan = new Date('2026-01-01T00:00:00.000Z')
+    const feb = new Date('2026-02-01T00:00:00.000Z')
+    const mar = new Date('2026-03-01T00:00:00.000Z')
+    const events = [
+      { _id: 'jan', at: jan },
+      { _id: 'feb', at: feb },
+      { _id: 'mar', at: mar },
+      { _id: 'none' },
+      // Date.parse reads this, but it is not how a Date is stored
+      { _id: 'text', at: '2026' },
+    ]
+
+    it.each([
+      ['a bare value', { at: feb }, ['feb']],
+      ['$eq', { at: { $eq: feb } }, ['feb']],
+      ['$ne', { at: { $ne: feb } }, ['jan', 'mar', 'none', 'text']],
+      ['$gt', { at: { $gt: feb } }, ['mar']],
+      ['$gte', { at: { $gte: feb } }, ['feb', 'mar']],
+      ['$lt', { at: { $lt: feb } }, ['jan']],
+      ['$lte', { at: { $lte: feb } }, ['feb', 'jan']],
+      ['$in', { at: { $in: [jan, mar] } }, ['jan', 'mar']],
+      ['$nin', { at: { $nin: [jan, mar] } }, ['feb', 'none', 'text']],
+      ['$not', { at: { $not: { $lt: mar } } }, ['mar', 'none', 'text']],
+    ])('compares by time for %s', async (_label, query, expected) => {
+      const ds = await buildConnectedDataSource()
+      await seed(ds, 'event', events)
+
+      const found = await ds.find('event', query)
+
+      expect(found.map((doc) => doc._id).sort()).toEqual(expected.sort())
+    })
+
+    it('deletes only the documents with that date', async () => {
+      const ds = await buildConnectedDataSource()
+      await seed(ds, 'event', events)
+
+      expect(await ds.deleteMany('event', { at: jan })).toEqual({ count: 1 })
+      expect(await ds.count('event')).toBe(events.length - 1)
+    })
+  })
 })
