@@ -91,10 +91,11 @@ off. Because `fn` can run more than once, keep non-database side effects (email,
 files, events) outside it.
 
 See the "Transactions" section in [DataSource Context](dynamic-datasource.md)
-for the call pattern, and `src/repo/repo.ts` (`transaction()`),
-`src/data-source/mysql/mysql-transaction-lease.ts` (`MysqlTransactionLease`),
-`src/data-source/mongodb.ts` (`MongodbTransactionLease`), and
-`src/data-source/redis.ts` (`RedisTransactionLease`) for the implementation.
+for the call pattern, and `src/repo/transaction-runner.ts`
+(`RepoTransactionRunner`), `src/data-source/mysql/mysql-transaction-lease.ts`
+(`MysqlTransactionLease`), `src/data-source/mongodb.ts`
+(`MongodbTransactionLease`), and `src/data-source/redis.ts`
+(`RedisTransactionLease`) for the implementation.
 
 ## Class Hierarchy
 

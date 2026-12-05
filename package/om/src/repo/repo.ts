@@ -15,12 +15,7 @@ import {
   BulkWriteOp,
   IndexSpec,
 } from 'data-source/interface'
-import Schema, {
-  SchemaValidationResult,
-  SchemaSpec,
-  ObjectPathAccessor,
-  SchemaUtility,
-} from '@datacapy/schema'
+import Schema, { SchemaSpec, ObjectPathAccessor } from '@datacapy/schema'
 import Service from 'service'
 import { RepoPopulator, RepoRelationConfig } from 'repo/populator'
 import { RepoErrorValidation } from './error'
@@ -29,6 +24,9 @@ import { RepoConfigBuilder } from './builder/builder-base'
 import { RepoIndexBuilder } from './builder/index-builder'
 import { RepoRelationBuilder } from './builder/relation-builder'
 import { RepoQueryOptions } from './query-options'
+import { RepoTransactionRunner } from './transaction-runner'
+import { RepoQueryGuard } from './query-guard'
+import { RepoWritePreparer } from './write-preparer'
 
 export interface TransactionOptions {
   /** Total tries including the first. Default 3; 1 disables retry. */
@@ -88,6 +86,9 @@ export class Repo<T> {
   relationPaths: Array<string>
   logger: Logger
   modelManager?: any // ModelManager instance for dynamic datasource resolution
+  private readonly transactionRunner = new RepoTransactionRunner(this)
+  private readonly queryGuard = new RepoQueryGuard(this)
+  private readonly writePreparer = new RepoWritePreparer(this, this.queryGuard)
 
   constructor(options?: RepoConfigInput) {
     this.initialised = false
@@ -310,12 +311,9 @@ export class Repo<T> {
 
   async drop(context?: import('data-source/context').DataSourceContext) {
     if (!this.config.collectionName) return
-    const dataSource = await this.getDataSource(context)
-    try {
-      return await dataSource.drop(this.config.collectionName)
-    } finally {
-      this.releaseDataSource(context)
-    }
+    return this.withDataSource(context, (dataSource) =>
+      dataSource.drop(this.config.collectionName)
+    )
   }
 
   /**
@@ -391,6 +389,19 @@ export class Repo<T> {
     }
   }
 
+  // Runs `fn` with this repo's datasource, releasing the registry ref whether or not it throws
+  private async withDataSource<R>(
+    context: DataSourceContext | undefined,
+    fn: (dataSource: DataSourceInterface) => Promise<R>
+  ): Promise<R> {
+    const dataSource = await this.getDataSource(context)
+    try {
+      return await fn(dataSource)
+    } finally {
+      this.releaseDataSource(context)
+    }
+  }
+
   /**
    * Runs `fn` inside a transaction on this repo's datasource, handling the full
    * acquire/lease/release/commit/rollback sequence in one place so no call site has to hand-roll
@@ -416,71 +427,7 @@ export class Repo<T> {
     fn: (context: DataSourceContext, tx: DataSourceInterface) => Promise<R>,
     options: TransactionOptions = {}
   ): Promise<R> {
-    if (!this.config.dataSource) {
-      throw new Error(`No dataSource configured for repo: ${this.getName()}`)
-    }
-    const maxAttempts = Math.max(
-      1,
-      options.maxAttempts ?? Repo.DEFAULT_TRANSACTION_ATTEMPTS
-    )
-
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await this.transactionOnce(context, fn)
-      } catch (error) {
-        if (attempt >= maxAttempts || !Repo.isRetryableLockError(error)) {
-          throw error
-        }
-        const delayMs = Repo.retryDelayMs(attempt, options.backoffMs)
-        this.logger.warn(
-          `Transaction on ${this.getName()} hit a lock conflict (attempt ${attempt}/${maxAttempts}), retrying in ${delayMs}ms`
-        )
-        await new Promise((resolve) => setTimeout(resolve, delayMs))
-      }
-    }
-  }
-
-  private static readonly DEFAULT_TRANSACTION_ATTEMPTS = 3
-
-  // Deadlock victim (1213) and lock wait timeout (1205): both are rolled back by the server
-  // and designed to be retried by the client.
-  private static isRetryableLockError(error: unknown): boolean {
-    const errno =
-      typeof error === 'object' && error !== null
-        ? (error as { errno?: unknown }).errno
-        : undefined
-    return errno === 1213 || errno === 1205
-  }
-
-  private static retryDelayMs(attempt: number, backoffMs?: number[]): number {
-    if (backoffMs) {
-      return backoffMs[Math.min(attempt, backoffMs.length) - 1] ?? 0
-    }
-    return 20 + Math.floor(Math.random() * 80) * attempt
-  }
-
-  private async transactionOnce<R>(
-    context: DataSourceContext,
-    fn: (context: DataSourceContext, tx: DataSourceInterface) => Promise<R>
-  ): Promise<R> {
-    const dataSourceName = this.config.dataSource
-    const dataSource = await this.getDataSource(context)
-
-    try {
-      const lease = await dataSource.transactionStart()
-      const txContext = context.withActiveDataSource(dataSourceName, lease)
-
-      try {
-        const result = await fn(txContext, lease)
-        await lease.transactionCommit()
-        return result
-      } catch (error) {
-        await lease.transactionRollback()
-        throw error
-      }
-    } finally {
-      this.releaseDataSource(context)
-    }
+    return this.transactionRunner.run(context, fn, options)
   }
 
   async reset(context?: import('data-source/context').DataSourceContext) {
@@ -521,19 +468,16 @@ export class Repo<T> {
     options?,
     context?: import('data-source/context').DataSourceContext
   ) {
-    const dataSource = await this.getDataSource(context)
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
-    try {
-      return await dataSource.createIndex(
+    return this.withDataSource(context, async (dataSource) => {
+      if (this.config.collectionName == undefined) {
+        throw new Error('No collection name provided')
+      }
+      return dataSource.createIndex(
         this.config.collectionName,
         fieldOrSpec,
         options
       )
-    } finally {
-      this.releaseDataSource(context)
-    }
+    })
   }
 
   async dropIndex(
@@ -541,27 +485,21 @@ export class Repo<T> {
     _options?,
     context?: import('data-source/context').DataSourceContext
   ) {
-    const dataSource = await this.getDataSource(context)
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
-    try {
-      return await dataSource.dropIndex(this.config.collectionName, indexName)
-    } finally {
-      this.releaseDataSource(context)
-    }
+    return this.withDataSource(context, async (dataSource) => {
+      if (this.config.collectionName == undefined) {
+        throw new Error('No collection name provided')
+      }
+      return dataSource.dropIndex(this.config.collectionName, indexName)
+    })
   }
 
   async dropIndexes(context?: import('data-source/context').DataSourceContext) {
-    const dataSource = await this.getDataSource(context)
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
-    try {
-      return await dataSource.dropIndexes(this.config.collectionName)
-    } finally {
-      this.releaseDataSource(context)
-    }
+    return this.withDataSource(context, async (dataSource) => {
+      if (this.config.collectionName == undefined) {
+        throw new Error('No collection name provided')
+      }
+      return dataSource.dropIndexes(this.config.collectionName)
+    })
   }
 
   async find(query?: QuerySelection, options?: RepoQueryOptions): Promise<T[]> {
@@ -574,31 +512,23 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
     const optionsAll = this.normalizeFindOptions(options ? options : {})
     const optionsPropagate = this.getPropagateOptions(optionsAll)
 
-    var docs
-    try {
-      const optionsQuery = this.getQueryOptions(optionsAll)
+    const docs = await this.withDataSource(
+      options?.context,
+      async (dataSource) => {
+        const optionsQuery = this.getQueryOptions(optionsAll)
 
-      query = query ? query : {}
-      query = this.applySoftDeleteFilter(query, options)
-      this.warnUnknownQueryKeys(query)
-      let errors = await this.validateQuery(query, options)
-      if (errors) throw new RepoErrorValidation(errors)
+        query = query ? query : {}
+        query = this.queryGuard.applySoftDeleteFilter(query, options)
+        this.queryGuard.warnUnknownQueryKeys(query)
+        let errors = await this.validateQuery(query, options)
+        if (errors) throw new RepoErrorValidation(errors)
 
-      docs = await dataSource.find(
-        this.config.collectionName,
-        query,
-        optionsQuery
-      )
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
+        return dataSource.find(this.config.collectionName, query, optionsQuery)
+      }
+    )
 
     return this.findPopulate(docs, optionsPropagate)
   }
@@ -613,31 +543,27 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
     const optionsAll = this.normalizeFindOptions(options ? options : {})
     const optionsPropagate = this.getPropagateOptions(optionsAll)
 
-    var docs
-    try {
-      const optionsQuery = this.getQueryOptions(optionsAll)
+    const docs = await this.withDataSource(
+      options?.context,
+      async (dataSource) => {
+        const optionsQuery = this.getQueryOptions(optionsAll)
 
-      query = query ? query : {}
-      query = this.applySoftDeleteFilter(query, options)
-      this.warnUnknownQueryKeys(query)
-      let errors = await this.validateQuery(query, options)
-      if (errors) throw new RepoErrorValidation(errors)
+        query = query ? query : {}
+        query = this.queryGuard.applySoftDeleteFilter(query, options)
+        this.queryGuard.warnUnknownQueryKeys(query)
+        let errors = await this.validateQuery(query, options)
+        if (errors) throw new RepoErrorValidation(errors)
 
-      docs = await dataSource.findOne(
-        this.config.collectionName,
-        query,
-        optionsQuery
-      )
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
+        return dataSource.findOne(
+          this.config.collectionName,
+          query,
+          optionsQuery
+        )
+      }
+    )
 
     return this.findPopulate(docs, optionsPropagate)
   }
@@ -652,28 +578,15 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       query = query ? query : {}
-      query = this.applySoftDeleteFilter(query, options)
-      this.warnUnknownQueryKeys(query)
+      query = this.queryGuard.applySoftDeleteFilter(query, options)
+      this.queryGuard.warnUnknownQueryKeys(query)
       let errors = await this.validateQuery(query, options)
       if (errors) throw new RepoErrorValidation(errors)
 
-      result = await dataSource.count(
-        this.config.collectionName,
-        query,
-        options
-      )
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+      return dataSource.count(this.config.collectionName, query, options)
+    })
   }
 
   async groupCount(
@@ -687,24 +600,15 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       query = query ? query : {}
-      query = this.applySoftDeleteFilter(query, options)
-      result = await dataSource.groupCount(
+      query = this.queryGuard.applySoftDeleteFilter(query, options)
+      return dataSource.groupCount(
         this.config.collectionName,
         groupFields,
         query
       )
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+    })
   }
 
   async findGroup(
@@ -718,24 +622,15 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       query = query ? query : {}
-      query = this.applySoftDeleteFilter(query, options)
-      result = await dataSource.findGroup(
+      query = this.queryGuard.applySoftDeleteFilter(query, options)
+      return dataSource.findGroup(
         this.config.collectionName,
         groupFields,
         query
       )
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+    })
   }
 
   private normalizeFindOptions(options: RepoQueryOptions) {
@@ -819,11 +714,7 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       docs = Array.prototype.slice.call(docs) // We use Array.slice() to make a copy of the original args
       docs = this.stripTransients(docs)
 
@@ -838,17 +729,8 @@ export class Repo<T> {
         throw new RepoErrorValidation(validateResult.errors)
       }
 
-      result = await dataSource.insertMany(
-        this.config.collectionName,
-        docs,
-        options
-      )
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+      return dataSource.insertMany(this.config.collectionName, docs, options)
+    })
   }
 
   async insertOne(
@@ -864,47 +746,15 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       doc = await this._insertOnePrepare(doc, options)
 
-      result = await dataSource.insertOne(
-        this.config.collectionName,
-        doc,
-        options
-      )
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+      return dataSource.insertOne(this.config.collectionName, doc, options)
+    })
   }
 
   async _insertOnePrepare(doc: Partial<T>, options?): Promise<Partial<T>> {
-    this.initSchema()
-    if (this.schema == undefined) {
-      throw new Error('No schema provided')
-    }
-
-    doc = clone(doc) // We use clone() to make a copy of the original arg
-    doc = this.stripTransients(doc)
-
-    if (options && options.filterPrivate) {
-      doc = this.schema.filterPrivate(doc, 'write')
-    }
-
-    doc = await this.schema.applyEncrypt(doc)
-
-    var validateResult = await this.schema.validate(doc)
-    if (!validateResult.isValid) {
-      throw new RepoErrorValidation(validateResult.errors)
-    }
-
-    return doc
+    return this.writePreparer.insertOne(doc, options)
   }
 
   async _updatePrepare(
@@ -916,94 +766,7 @@ export class Repo<T> {
     u: QueryUpdate
     o?
   }> {
-    this.initSchema()
-    filter = clone(filter)
-    update = clone(update)
-    var promises: Promise<SchemaValidationResult>[] = []
-    var validateResult = {} as SchemaValidationResult
-    var validateResultQuery = {}
-    var validateResultUpdate = {}
-    filter = filter ? filter : {}
-    filter = this.applySoftDeleteFilter(filter, options)
-
-    if (update && update.$set) {
-      update.$set = this.stripTransients(
-        update.$set as Partial<T>,
-        'iteratePaths'
-      )
-      if (options?.filterPrivate && this.schema) {
-        update.$set = this.schema.filterPrivate(
-          update.$set,
-          'write',
-          'iteratePaths'
-        )
-      }
-    }
-
-    if (update && update.$setOnInsert) {
-      update.$setOnInsert = this.stripTransients(
-        update.$setOnInsert as Partial<T>,
-        'iteratePaths'
-      )
-      if (options?.filterPrivate && this.schema) {
-        update.$setOnInsert = this.schema.filterPrivate(
-          update.$setOnInsert,
-          'write',
-          'iteratePaths'
-        )
-      }
-    }
-
-    if (this.schema) {
-      if (update && update.$set) {
-        update.$set = await this.schema.applyEncryptPaths(
-          update.$set as Record<string, any>
-        )
-      }
-      if (update && update.$setOnInsert) {
-        update.$setOnInsert = await this.schema.applyEncryptPaths(
-          update.$setOnInsert as Record<string, any>
-        )
-      }
-      promises.push(
-        this.schema.validateQuery(filter).then((result) => {
-          return (validateResultQuery = result)
-        })
-      )
-      if (update && update.$set) {
-        promises.push(
-          this.schema.validatePaths(update.$set).then((result) => {
-            return (validateResultUpdate = result)
-          })
-        )
-      }
-      if (update && update.$setOnInsert) {
-        promises.push(
-          this.schema.validatePaths(update.$setOnInsert).then((result) => {
-            validateResultUpdate = Schema.mergeValidationResults([
-              validateResultUpdate,
-              result,
-            ])
-            return validateResultUpdate
-          })
-        )
-      }
-    }
-
-    await Promise.all(promises)
-    validateResult = Schema.mergeValidationResults([
-      validateResultQuery,
-      validateResultUpdate,
-    ])
-    if (!validateResult.isValid) {
-      throw new RepoErrorValidation(validateResult.errors)
-    }
-
-    return {
-      f: filter,
-      u: update,
-      o: options,
-    }
+    return this.writePreparer.update(filter, update, options)
   }
 
   async updateMany(
@@ -1015,19 +778,10 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       const { f, u, o } = await this._updatePrepare(filter, update, options)
-      result = await dataSource.updateMany(this.config.collectionName, f, u, o)
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+      return dataSource.updateMany(this.config.collectionName, f, u, o)
+    })
   }
 
   async updateOne(
@@ -1039,19 +793,10 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       const { f, u, o } = await this._updatePrepare(filter, update, options)
-      result = await dataSource.updateOne(this.config.collectionName, f, u, o)
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+      return dataSource.updateOne(this.config.collectionName, f, u, o)
+    })
   }
 
   async upsertMany(
@@ -1063,17 +808,10 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       const { f, u, o } = await this._updatePrepare(filter, update, options)
-      result = await dataSource.upsertMany(this.config.collectionName, f, u, o)
-    } finally {
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+      return dataSource.upsertMany(this.config.collectionName, f, u, o)
+    })
   }
 
   async upsertOne(
@@ -1085,17 +823,10 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       const { f, u, o } = await this._updatePrepare(filter, update, options)
-      result = await dataSource.upsertOne(this.config.collectionName, f, u, o)
-    } finally {
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+      return dataSource.upsertOne(this.config.collectionName, f, u, o)
+    })
   }
 
   async incrementCounter(counterName: string, options?): Promise<number> {
@@ -1103,43 +834,20 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
-      result = await dataSource.incrementCounter(
+    return this.withDataSource(options?.context, async (dataSource) => {
+      return dataSource.incrementCounter(
         this.config.collectionName,
         counterName,
         options
       )
-    } finally {
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+    })
   }
 
   async _deletePrepare(
     filter: QuerySelection,
     options?
   ): Promise<{ f: QuerySelection; o? }> {
-    this.initSchema()
-    options = options ? options : {}
-    filter = filter ? filter : {}
-    if (this.schema) {
-      var validateResult = await this.schema.validateQuery(filter)
-      if (!validateResult.isValid) {
-        let error = new RepoErrorValidation(
-          'One or more fields failed validation'
-        )
-        error.validationErrors = validateResult.errors
-        throw error
-      }
-    }
-    return {
-      f: filter,
-      o: options,
-    }
+    return this.writePreparer.delete(filter, options)
   }
 
   async deleteMany(
@@ -1158,19 +866,10 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       const { f, o } = await this._deletePrepare(filter, options)
-      result = await dataSource.deleteMany(this.config.collectionName, f, o)
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+      return dataSource.deleteMany(this.config.collectionName, f, o)
+    })
   }
 
   async deleteOne(
@@ -1189,80 +888,17 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       const { f, o } = await this._deletePrepare(filter, options)
-      result = await dataSource.deleteOne(this.config.collectionName, f, o)
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
+      return dataSource.deleteOne(this.config.collectionName, f, o)
+    })
   }
 
   async _bulkWritePrepare(
     ops: BulkWriteOp<Partial<T>>[],
     options?
   ): Promise<BulkWriteOp[]> {
-    const preparedOps: BulkWriteOp[] = []
-    // Sequential loop: each _prepare helper throws as soon as its own op fails validation, so
-    // the first invalid op (by array index) stops the loop before any later op is even prepared
-    // and before dataSource.bulkWrite is ever called - stronger than "first DB-level failure
-    // rolls back" since no partial DB work happens on a validation failure at all.
-    for (const op of ops) {
-      if ('insertOne' in op) {
-        const document = await this._insertOnePrepare(
-          op.insertOne.document,
-          options
-        )
-        preparedOps.push({ insertOne: { document } })
-      } else if ('updateOne' in op) {
-        const { f, u } = await this._updatePrepare(
-          op.updateOne.filter,
-          op.updateOne.update,
-          options
-        )
-        preparedOps.push({ updateOne: { filter: f, update: u } })
-      } else if ('updateMany' in op) {
-        const { f, u } = await this._updatePrepare(
-          op.updateMany.filter,
-          op.updateMany.update,
-          options
-        )
-        preparedOps.push({ updateMany: { filter: f, update: u } })
-      } else if ('deleteOne' in op) {
-        if (this.config.softDelete && !options?.forceHardDelete) {
-          const { f, u } = await this._updatePrepare(
-            op.deleteOne.filter,
-            { $set: { deletedAt: new Date() } },
-            options
-          )
-          preparedOps.push({ updateOne: { filter: f, update: u } })
-        } else {
-          const { f } = await this._deletePrepare(op.deleteOne.filter, options)
-          preparedOps.push({ deleteOne: { filter: f } })
-        }
-      } else if ('deleteMany' in op) {
-        if (this.config.softDelete && !options?.forceHardDelete) {
-          const { f, u } = await this._updatePrepare(
-            op.deleteMany.filter,
-            { $set: { deletedAt: new Date() } },
-            options
-          )
-          preparedOps.push({ updateMany: { filter: f, update: u } })
-        } else {
-          const { f } = await this._deletePrepare(op.deleteMany.filter, options)
-          preparedOps.push({ deleteMany: { filter: f } })
-        }
-      } else {
-        throw new Error('Unsupported bulkWrite operation')
-      }
-    }
-    return preparedOps
+    return this.writePreparer.bulkWrite(ops, options)
   }
 
   async bulkWrite(
@@ -1273,114 +909,19 @@ export class Repo<T> {
       throw new Error('No collection name provided')
     }
 
-    // Resolve datasource (with dynamic support)
-    const dataSource = await this.getDataSource(options?.context)
-
-    let result
-    try {
+    return this.withDataSource(options?.context, async (dataSource) => {
       const preparedOps = await this._bulkWritePrepare(ops, options)
 
-      result = await dataSource.bulkWrite(
+      return dataSource.bulkWrite(
         this.config.collectionName,
         preparedOps,
         options
       )
-    } finally {
-      // Release registry ref acquired via getDataSource(), if any
-      this.releaseDataSource(options?.context)
-    }
-
-    return result
-  }
-
-  // Merges a `deletedAt` exclusion condition into `query` when this repo has soft delete enabled,
-  // unless the caller passed `includeDeleted` or the query already targets `deletedAt` explicitly.
-  // Merged as a sibling top-level key (implicit AND, matching both DataSourceMock and Mongo
-  // query semantics) rather than wrapped in `$and` - DataSourceMock has no `$and` support.
-  // Matches documents where `deletedAt` is explicitly null OR the field is entirely absent
-  // (pre-existing documents from before soft delete was enabled on this repo). `$in: [null]`
-  // looks equivalent but is NOT: the MySQL JSON datasource translates it to a JSON_TYPE check
-  // that only matches an explicit null, not a missing key, which silently excludes every
-  // pre-existing row the first time softDelete is turned on for a repo with existing data.
-  private applySoftDeleteFilter(
-    query: QuerySelection,
-    options?: RepoQueryOptions
-  ): QuerySelection {
-    if (!this.config.softDelete || options?.includeDeleted) return query
-    if (Object.prototype.hasOwnProperty.call(query, 'deletedAt')) return query
-
-    const notDeletedFilter = {
-      $or: [{ deletedAt: null }, { deletedAt: { $exists: false } }],
-    }
-
-    if (Object.prototype.hasOwnProperty.call(query, '$or')) {
-      // The caller's query already uses $or at the top level - spreading our
-      // own $or in would silently overwrite theirs instead of combining the
-      // two, so AND the caller's $or together with the not-deleted filter.
-      const { $or, ...rest } = query
-      return { ...rest, $and: [{ $or }, notDeletedFilter] }
-    }
-
-    return { ...query, ...notDeletedFilter }
-  }
-
-  // Warns (never throws) when a query filters on a top-level key absent from the repo's schema -
-  // most often a field left behind by a schema-field-removal refactor, which would otherwise
-  // silently zero-match every document with no error. Runs independent of `skipValidation`
-  // (unlike validateQuery above) since the call sites most likely to carry this bug are exactly
-  // the ones that pass skipValidation for performance. Dev/test only - never active in production,
-  // and never blocks the query even when it fires.
-  private warnUnknownQueryKeys(query: QuerySelection): void {
-    if (process.env.NODE_ENV === 'production') return
-    if (!this.schema || typeof this.schema.getSpec !== 'function') return
-
-    const spec = this.schema.getSpec()
-    if (!spec || typeof spec !== 'object') return
-
-    // A repo with no explicit schema (or one that only carries a $construct directive) falls
-    // back to a field-free Schema() with an empty/meta-only spec - every key would look
-    // "unknown" against it, which isn't the drift this warning is meant to catch. Only warn
-    // when the schema actually declares at least one real field to compare against.
-    const declaredFields = Object.keys(spec).filter(
-      (key) => !key.startsWith('$')
-    )
-    if (declaredFields.length === 0) return
-
-    const pkey = this.config.pkey || '_id'
-
-    for (const key of Object.keys(query)) {
-      if (SchemaUtility.isOperator(key)) continue
-      const rootField = key.split('.')[0]
-      if (rootField === pkey) continue
-      const isSchemaField = Object.prototype.hasOwnProperty.call(
-        spec,
-        rootField
-      )
-      const isAllowedField = (this.config.allowedQueryFields || []).includes(
-        rootField
-      )
-      if (!isSchemaField && !isAllowedField) {
-        this.logger?.warn?.(
-          `Repo(${this.config.name}): query key "${key}" is not a schema field on this repo - ` +
-            `possible stale filter left over from a schema change`
-        )
-      }
-    }
+    })
   }
 
   async validateQuery(query?: QuerySelection, options?: RepoQueryOptions) {
-    let errors
-    query = query ? query : {}
-
-    const optionsAll = this.normalizeFindOptions(options ? options : {})
-    if (!optionsAll.skipValidation && this.schema) {
-      const validateResult = await this.schema.validateQuery(query)
-      if (!validateResult.isValid) {
-        errors = validateResult.errors
-      }
-    }
-
-    return errors
+    return this.queryGuard.validateQuery(query, options)
   }
 
   stripTransients(docs: Partial<T> | Partial<T>[], iteratorType?: string) {
