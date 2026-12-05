@@ -1633,4 +1633,41 @@ describe('DataSourceRedis', () => {
       expect(typeof ({} as object).toString).toBe('function')
     })
   })
+
+  describe('$or and $and beside other keys', () => {
+    const notes = [
+      { _id: 'n1', owner: 'me', tag: 'a', state: 'open' },
+      { _id: 'n2', owner: 'me', tag: 'b', state: 'open' },
+      { _id: 'n3', owner: 'you', tag: 'a', state: 'open' },
+      { _id: 'n4', owner: 'me', tag: 'a', state: 'closed' },
+    ]
+    const or = [{ tag: 'a' }, { tag: 'c' }]
+    const and = [{ tag: 'a' }, { state: 'open' }]
+
+    it.each([
+      ['a sibling beside $or', { owner: 'me', $or: or }, ['n1', 'n4']],
+      ['a sibling beside $and', { owner: 'me', $and: and }, ['n1']],
+      [
+        '$or, $and and a sibling together',
+        {
+          owner: 'me',
+          $or: [{ state: 'closed' }, { state: 'open' }],
+          $and: [{ tag: 'a' }],
+        },
+        ['n1', 'n4'],
+      ],
+    ])('applies %s', async (_label, query, expected) => {
+      const ds = await buildConnectedDataSource()
+      await seed(ds, 'note', notes)
+
+      const found = await ds.find('note', query)
+      expect(found.map((doc) => doc._id).sort()).toEqual(expected)
+      expect(await ds.count('note', query)).toBe(expected.length)
+
+      expect(await ds.deleteMany('note', query)).toEqual({
+        count: expected.length,
+      })
+      expect(await ds.count('note')).toBe(notes.length - expected.length)
+    })
+  })
 })

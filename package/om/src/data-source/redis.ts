@@ -193,16 +193,21 @@ export class DataSourceRedis implements DataSourceInterface {
   ): boolean {
     if (!query) return true
 
-    if (query['$or']) {
-      return (query['$or'] as QuerySelection[]).some((c) =>
-        this.matchesQuery(doc, c)
-      )
+    // Both operators are conditions alongside the other keys, so a pass carries on to them
+    if (
+      query['$or'] &&
+      !(query['$or'] as QuerySelection[]).some((c) => this.matchesQuery(doc, c))
+    ) {
+      return false
     }
 
-    if (query['$and']) {
-      return (query['$and'] as QuerySelection[]).every((c) =>
+    if (
+      query['$and'] &&
+      !(query['$and'] as QuerySelection[]).every((c) =>
         this.matchesQuery(doc, c)
       )
+    ) {
+      return false
     }
 
     for (const key of Object.keys(query)) {
