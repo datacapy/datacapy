@@ -24,7 +24,7 @@ type Redis = any
 // method with this lease's own pipeline passed as the explicit writer override. DDL
 // (drop/createIndex/dropIndex/dropIndexes) is delegated straight back to the parent, unscoped -
 // see the "DDL never participates in a transaction" rule shared with MysqlTransactionLease
-// (mysql/mysql-transaction-lease.ts) and MongodbTransactionLease (mongodb.ts).
+// (mysql/mysql-transaction-lease.ts) and MongodbTransactionLease (mongodb/mongodb-transaction-lease.ts).
 export class RedisTransactionLease implements DataSourceInterface {
   private closed = false
 
