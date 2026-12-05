@@ -1670,4 +1670,29 @@ describe('DataSourceRedis', () => {
       expect(await ds.count('note')).toBe(notes.length - expected.length)
     })
   })
+
+  describe('upsert insert document with logical operators in the filter', () => {
+    it.each(['upsertOne', 'upsertMany'] as const)(
+      '%s leaves $or and $and out of the new document',
+      async (method) => {
+        const ds = await buildConnectedDataSource()
+
+        for (const [id, operator] of [
+          ['u1', '$or'],
+          ['u2', '$and'],
+        ]) {
+          await ds[method](
+            'note',
+            { _id: id, owner: 'me', [operator]: [{ tag: 'a' }] },
+            { $set: { name: 'new' } }
+          )
+          expect(JSON.parse(store.data.get(`note:doc:${id}`))).toEqual({
+            _id: id,
+            owner: 'me',
+            name: 'new',
+          })
+        }
+      }
+    )
+  })
 })
