@@ -264,5 +264,65 @@ describe('DataSourceMongodb', () => {
 
       expect(collection.withSession).not.toHaveBeenCalled()
     })
+
+    // Each method's own arguments, with the options slot present where the lease forwards it
+    it.each([
+      ['find', ['things', {}, {}]],
+      ['findOne', ['things', {}, {}]],
+      ['count', ['things', {}, {}]],
+      ['groupCount', ['things', ['a'], {}]],
+      ['findGroup', ['things', ['a'], {}]],
+      ['insertMany', ['things', [], {}]],
+      ['insertOne', ['things', {}, {}]],
+      ['updateMany', ['things', {}, {}, {}]],
+      ['updateOne', ['things', {}, {}, {}]],
+      ['upsertMany', ['things', {}, {}, {}]],
+      ['upsertOne', ['things', {}, {}, {}]],
+      ['incrementCounter', ['counters', 'invoice', {}]],
+      ['deleteMany', ['things', {}, {}]],
+      ['deleteOne', ['things', {}, {}]],
+      ['bulkWrite', ['things', [], {}]],
+    ])('%s passes the lease session to the parent', async (method, args) => {
+      const { dataSource, startSession } = buildDataSource()
+      const session = createMockSession()
+      startSession.mockResolvedValueOnce(session)
+      const spy = jest
+        .spyOn(dataSource as any, method)
+        .mockResolvedValue(undefined)
+
+      const lease = await dataSource.transactionStart()
+      await (lease as any)[method](...args)
+
+      expect(spy).toHaveBeenCalledWith(...args, session)
+    })
+
+    it.each([
+      ['drop', ['things']],
+      ['createIndex', ['things', { name: 1 }, {}]],
+      ['dropIndex', ['things', 'index']],
+      ['dropIndexes', ['things']],
+    ])('%s delegates to the parent without a session', async (method, args) => {
+      const { dataSource, startSession } = buildDataSource()
+      startSession.mockResolvedValueOnce(createMockSession())
+      const spy = jest
+        .spyOn(dataSource as any, method)
+        .mockResolvedValue(undefined)
+
+      const lease = await dataSource.transactionStart()
+      await (lease as any)[method](...args)
+
+      expect(spy.mock.calls[0]).toEqual(args)
+    })
+
+    it('rejects a nested transaction', async () => {
+      const { dataSource, startSession } = buildDataSource()
+      startSession.mockResolvedValueOnce(createMockSession())
+
+      const lease = await dataSource.transactionStart()
+
+      await expect(lease.transactionStart()).rejects.toThrow(
+        'This datasource instance is already a transaction lease - nested transactions are not supported'
+      )
+    })
   })
 })
