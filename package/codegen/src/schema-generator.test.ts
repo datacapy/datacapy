@@ -7,6 +7,10 @@ import { ConfigLoader } from './config'
 import { GeneratorError } from './errors'
 import { SchemaGenerator } from './schema-generator'
 
+// Each case builds a TypeScript program, which takes about 1 to 2 seconds idle and several
+// times that on a loaded machine; the default 5 seconds then times out
+jest.setTimeout(30000)
+
 const FIXTURE = path.resolve(__dirname, '../fixtures/note')
 
 describe('SchemaGenerator', () => {
