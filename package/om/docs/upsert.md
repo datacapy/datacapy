@@ -65,10 +65,15 @@ When no matching document is found, the insert document is assembled as:
 { ...scalar fields from filter } + { ...$set } + { ...$setOnInsert }
 ```
 
-Scalar equality fields from the filter (e.g. `{ currency: 'EUR' }`) are included
-so the new document matches the filter. Complex filter operators (e.g.
-`{ amount: { $gt: 10 } }`) are skipped, as are logical operators (`$or`, `$and`)
-and any conditions inside them.
+Equality fields from the filter (e.g. `{ currency: 'EUR' }`) are included so the
+new document matches the filter. Strings, numbers, booleans, `null`, arrays and
+`Date` values are kept. Operator objects (e.g. `{ amount: { $gt: 10 } }`),
+nested plain objects and `RegExp` patterns are skipped, as are logical operators
+(`$or`, `$and`) and any conditions inside them.
+
+A dotted path such as `{ 'meta.kind': 'a' }` is kept as the flat literal key
+`'meta.kind'` rather than expanded into a nested document, so a re-run of the
+same upsert does not match the document it inserted.
 
 ## Data-source behaviour
 
