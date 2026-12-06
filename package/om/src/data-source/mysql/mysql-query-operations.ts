@@ -10,6 +10,7 @@ import {
 import { JSON_DOCUMENT_COLUMN_NAME } from './mysql-constants'
 import { MysqlSqlBuilder } from './mysql-sql-builder'
 import { ObjectPathAccessor } from '@datacapy/schema'
+import { UpsertFilter } from '../upsert-filter'
 
 // Dependencies injected into MysqlQueryOperations so the same CRUD method bodies can run
 // against either the shared pool (DataSourceMysql) or a single leased connection
@@ -234,7 +235,7 @@ export class MysqlQueryOperations {
       }
     }
     const insertDoc = {
-      ...this._extractEqualityFields(filter),
+      ...UpsertFilter.equalityFields(filter),
       ...(update.$set ?? {}),
       ...(update.$setOnInsert ?? {}),
     }
@@ -314,18 +315,6 @@ export class MysqlQueryOperations {
     })
 
     return result
-  }
-
-  private _extractEqualityFields(filter: QuerySelection): Record<string, any> {
-    const doc: Record<string, any> = {}
-    for (const [key, val] of Object.entries(filter)) {
-      // Logical operators such as $or are conditions, not fields of the new document
-      if (key.startsWith('$')) continue
-      if (val !== null && typeof val === 'object' && !Array.isArray(val))
-        continue
-      doc[key] = val
-    }
-    return doc
   }
 
   private filterFields(row: any, fields: Record<string, number>): any {

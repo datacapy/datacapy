@@ -451,6 +451,41 @@ describe('DataSourceMysql', () => {
       expect(insertedDoc).toMatchObject({ email: 'x@y.com', name: 'Bob' })
     })
 
+    describe('insert document from the filter', () => {
+      const insertedDocFor = async (filter: Record<string, unknown>) => {
+        jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
+        jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
+        mockQuery
+          .mockResolvedValueOnce([{ affectedRows: 0 }])
+          .mockResolvedValueOnce([{ affectedRows: 1, insertId: 1 }])
+        await dataSource.upsertOne('users', filter, { $set: { name: 'Bob' } })
+        const insertCall = mockQuery.mock.calls.find((c) =>
+          (c[0] as string).trim().toUpperCase().startsWith('INSERT')
+        )
+        expect(insertCall).toBeDefined()
+        return JSON.parse(insertCall[1][0])
+      }
+
+      it('keeps a Date filter value', async () => {
+        const doc = await insertedDocFor({
+          key: 'a',
+          dueAt: new Date('2026-01-02T03:04:05.000Z'),
+        })
+        expect(doc.dueAt).toBe('2026-01-02T03:04:05.000Z')
+      })
+
+      it('leaves a RegExp filter value out', async () => {
+        const doc = await insertedDocFor({ key: 'a', title: /x/ })
+        expect(doc).not.toHaveProperty('title')
+        expect(doc.key).toBe('a')
+      })
+
+      it('leaves an operator object out', async () => {
+        const doc = await insertedDocFor({ key: 'a', n: { $gt: 1 } })
+        expect(doc).not.toHaveProperty('n')
+      })
+    })
+
     it('should create the table when it does not exist before inserting', async () => {
       jest
         .spyOn(dataSource, 'tableExists' as any)

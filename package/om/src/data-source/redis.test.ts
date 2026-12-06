@@ -1,3 +1,4 @@
+// cspell:ignore myprop
 import { DataSourceRedis } from 'data-source/redis'
 
 jest.mock('ioredis')
@@ -1129,6 +1130,45 @@ describe('DataSourceRedis', () => {
       expect(doc._id).toBe('new1')
       expect(doc.artistId).toBe('99')
       expect(doc.name).toBe('New Album')
+    })
+
+    it('keeps a Date filter value on insert, so a re-run matches instead of inserting again', async () => {
+      const dueAt = new Date('2026-01-02T03:04:05.000Z')
+      const filter = { key: 'a', dueAt }
+      const first = await ds.upsertOne('album', filter, { $set: { n: 1 } })
+      const second = await ds.upsertOne('album', filter, { $set: { n: 2 } })
+      expect(first.upsertedCount).toBe(1)
+      expect(second.upsertedCount).toBe(0)
+      const docs = await ds.find('album', { key: 'a' })
+      expect(docs).toHaveLength(1)
+      expect(docs[0].n).toBe(2)
+    })
+
+    it('leaves a RegExp filter value out of the inserted document', async () => {
+      await ds.upsertOne(
+        'album',
+        { _id: 'rx1', key: 'a', name: /x/ },
+        { $set: { n: 1 } }
+      )
+      const doc = JSON.parse(store.data.get('album:doc:rx1'))
+      expect(doc).not.toHaveProperty('name')
+      expect(doc.key).toBe('a')
+    })
+
+    it('leaves an operator object out of the inserted document', async () => {
+      await ds.upsertOne(
+        'album',
+        { _id: 'op1', key: 'a', n: { $gt: 1 } },
+        { $set: { m: 1 } }
+      )
+      const doc = JSON.parse(store.data.get('album:doc:op1'))
+      expect(doc).not.toHaveProperty('n')
+    })
+
+    it('throws on an unknown operator object in the filter', async () => {
+      await expect(
+        ds.upsertOne('album', { myprop: { exact: 'sub' } }, { $set: { m: 1 } })
+      ).rejects.toThrow('Invalid query operator: exact')
     })
 
     it('adds the new id to the ids set on insert', async () => {

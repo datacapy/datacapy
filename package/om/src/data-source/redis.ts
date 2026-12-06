@@ -15,6 +15,7 @@ import {
 import { RedisQueryMatcher } from './redis/redis-query-matcher'
 import { RedisUpdateApplier } from './redis/redis-update-applier'
 import { RedisTransactionLease } from './redis/redis-transaction-lease'
+import { UpsertFilter } from './upsert-filter'
 
 export interface DataSourceRedisConfig {
   url?: string
@@ -313,7 +314,7 @@ export class DataSourceRedis implements DataSourceInterface {
       return { count: matching.length, upsertedCount: 0 }
     }
     const insertDoc = {
-      ...this._extractEqualityFields(filter),
+      ...UpsertFilter.equalityFields(filter),
       ...(update.$set ?? {}),
       ...(update.$setOnInsert ?? {}),
     }
@@ -347,7 +348,7 @@ export class DataSourceRedis implements DataSourceInterface {
       return { count: 1, upsertedCount: 0 }
     }
     const insertDoc = {
-      ...this._extractEqualityFields(filter),
+      ...UpsertFilter.equalityFields(filter),
       ...(update.$set ?? {}),
       ...(update.$setOnInsert ?? {}),
     }
@@ -375,18 +376,6 @@ export class DataSourceRedis implements DataSourceInterface {
     _options?: any
   ): Promise<number> {
     return this.client.incr(this.docKey(collectionName, counterName))
-  }
-
-  private _extractEqualityFields(filter: QuerySelection): Record<string, any> {
-    const doc: Record<string, any> = {}
-    for (const [key, val] of Object.entries(filter)) {
-      // Logical operators such as $or are conditions, not fields of the new document
-      if (key.startsWith('$')) continue
-      if (val !== null && typeof val === 'object' && !Array.isArray(val))
-        continue
-      doc[key] = val
-    }
-    return doc
   }
 
   async deleteMany(
