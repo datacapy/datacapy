@@ -5,6 +5,10 @@ import * as path from 'path'
 
 import { Cli } from './cli'
 
+// Each case builds a TypeScript program, which takes about 1 to 2 seconds idle and several
+// times that on a loaded machine; the default 5 seconds then times out
+jest.setTimeout(30000)
+
 describe('Cli --staged', () => {
   let dir: string
   const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' })

@@ -6,6 +6,10 @@ import * as ts from 'typescript'
 import { ConfigLoader } from './config'
 import { EndpointGenerator } from './endpoint-generator'
 
+// Each case builds a TypeScript program, which takes about 1 to 2 seconds idle and several
+// times that on a loaded machine; the default 5 seconds then times out
+jest.setTimeout(30000)
+
 const FIXTURE = path.resolve(__dirname, '../fixtures/endpoints')
 
 describe('EndpointGenerator', () => {
