@@ -55,6 +55,17 @@ Bundled datasources:
 - Redis
 - An in-memory mock, for tests
 
+### Redis queries
+
+Redis stores documents as strings, so `DataSourceRedis` filters in memory. An
+`_id` constraint reachable through `$and` fetches only those documents; any
+other query scans the collection. Supported operators: `$eq`, `$ne`, `$gt`,
+`$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$exists`, `$like`, `$not`, `$and` and
+`$or`. Anything else, including `$regex` and a nested-object value such as
+`{ meta: { a: 1 } }`, throws `Invalid query operator: <op>` rather than matching
+every document, so an update or delete can never hit the whole collection by
+accident.
+
 Any other database works by implementing the `DataSource` interface
 (`src/data-source/interface.ts`).
 
