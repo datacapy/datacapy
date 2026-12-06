@@ -1,5 +1,6 @@
 // cspell:ignore Conn
 import { DataSourceMysql } from './mysql'
+import type { BulkWriteOp } from './interface'
 import {
   MysqlSchemaManager,
   MysqlSchemaManagerDeps,
@@ -782,6 +783,53 @@ describe('DataSourceMysql', () => {
 
       jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
       jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
+    })
+
+    describe('on a table that does not exist', () => {
+      beforeEach(() => {
+        jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(false)
+      })
+
+      it.each([
+        [
+          'an update',
+          { updateOne: { filter: { _id: '1' }, update: { $set: { a: 1 } } } },
+        ],
+        ['a delete', { deleteOne: { filter: { _id: '1' } } }],
+      ])(
+        'returns the zero result for a batch of only %s',
+        async (_name, op) => {
+          const result = await dataSource.bulkWrite('users', [
+            op as BulkWriteOp,
+          ])
+
+          expect(result.matchedCount).toBe(0)
+          expect(result.deletedCount).toBe(0)
+          expect(mockGetConnection).not.toHaveBeenCalled()
+          expect(mockConnQuery).not.toHaveBeenCalled()
+        }
+      )
+
+      it('returns the zero result through a transaction lease too', async () => {
+        // The outer beforeEach built `dataSource` against a pool mock with no getConnection()
+        dataSource = new DataSourceMysql({
+          host: 'localhost',
+          user: 'test',
+          password: 'test',
+          database: 'testdb',
+        })
+        jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(false)
+        const lease = await dataSource.transactionStart()
+        mockGetConnection.mockClear()
+
+        const result = await lease.bulkWrite('users', [
+          { deleteMany: { filter: { a: 1 } } },
+        ])
+
+        expect(result.deletedCount).toBe(0)
+        expect(mockGetConnection).not.toHaveBeenCalled()
+        expect(mockConnQuery).not.toHaveBeenCalled()
+      })
     })
 
     it('drops a no-op update and keeps results aligned with the remaining statements', async () => {

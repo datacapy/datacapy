@@ -138,7 +138,10 @@ export class DataSourceMysql
     }
 
     const hasInsert = ops.some((op) => 'insertOne' in op)
-    if (hasInsert && !(await this.tableExists(tableName))) {
+    if (!(await this.tableExists(tableName))) {
+      // Like find, updateMany and deleteMany, a batch with nothing to insert on a missing table
+      // matches nothing
+      if (!hasInsert) return result
       await this.createTable(tableName)
     }
 
