@@ -234,11 +234,7 @@ export class MysqlQueryOperations {
         return { count: updated.affectedRows, upsertedCount: 0 }
       }
     }
-    const insertDoc = {
-      ...UpsertFilter.equalityFields(filter),
-      ...(update.$set ?? {}),
-      ...(update.$setOnInsert ?? {}),
-    }
+    const insertDoc = UpsertFilter.insertDocument(filter, update)
     const insertResult = await this.insertOne(tableName, insertDoc, options)
     return {
       count: insertResult.count,

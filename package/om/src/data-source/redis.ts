@@ -313,11 +313,7 @@ export class DataSourceRedis implements DataSourceInterface {
       }
       return { count: matching.length, upsertedCount: 0 }
     }
-    const insertDoc = {
-      ...UpsertFilter.equalityFields(filter),
-      ...(update.$set ?? {}),
-      ...(update.$setOnInsert ?? {}),
-    }
+    const insertDoc = UpsertFilter.insertDocument(filter, update)
     const insertResult = await this.insertOne(
       collectionName,
       insertDoc,
@@ -347,11 +343,7 @@ export class DataSourceRedis implements DataSourceInterface {
       this.applyTtlIfConfigured(w, collectionName, match._id)
       return { count: 1, upsertedCount: 0 }
     }
-    const insertDoc = {
-      ...UpsertFilter.equalityFields(filter),
-      ...(update.$set ?? {}),
-      ...(update.$setOnInsert ?? {}),
-    }
+    const insertDoc = UpsertFilter.insertDocument(filter, update)
     const insertResult = await this.insertOne(
       collectionName,
       insertDoc,

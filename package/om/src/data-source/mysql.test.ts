@@ -1,3 +1,4 @@
+// cspell:ignore myprop
 // cspell:ignore Conn
 import { DataSourceMysql } from './mysql'
 import type { BulkWriteOp } from './interface'
@@ -452,6 +453,20 @@ describe('DataSourceMysql', () => {
       expect(insertedDoc).toMatchObject({ email: 'x@y.com', name: 'Bob' })
     })
 
+    it('applies a dotted $set key to a nested JSON path on the update path', async () => {
+      jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
+      jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
+      mockQuery.mockResolvedValue([{ affectedRows: 1 }])
+      await dataSource.upsertOne(
+        'users',
+        { email: 'x@y.com' },
+        { $set: { 'stats.count': 1 } }
+      )
+      const [sql, values] = mockQuery.mock.calls[0]
+      expect(sql).toContain('JSON_SET')
+      expect(JSON.stringify([sql, values])).toContain('$.stats.count')
+    })
+
     describe('insert document from the filter', () => {
       const insertedDocFor = async (filter: Record<string, unknown>) => {
         jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
@@ -466,6 +481,28 @@ describe('DataSourceMysql', () => {
         expect(insertCall).toBeDefined()
         return JSON.parse(insertCall[1][0])
       }
+
+      it('inserts dotted filter, $set and $setOnInsert keys as a nested document', async () => {
+        jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
+        jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
+        mockQuery
+          .mockResolvedValueOnce([{ affectedRows: 0 }])
+          .mockResolvedValueOnce([{ affectedRows: 1, insertId: 1 }])
+        await dataSource.upsertOne(
+          'users',
+          { 'key': 'a', 'myprop.exact': 'sub' },
+          { $set: { 'stats.count': 1 }, $setOnInsert: { 'meta.by': 'x' } }
+        )
+        const insertCall = mockQuery.mock.calls.find((c) =>
+          (c[0] as string).trim().toUpperCase().startsWith('INSERT')
+        )
+        expect(JSON.parse(insertCall[1][0])).toEqual({
+          key: 'a',
+          myprop: { exact: 'sub' },
+          stats: { count: 1 },
+          meta: { by: 'x' },
+        })
+      })
 
       it('keeps a Date filter value', async () => {
         const doc = await insertedDocFor({
