@@ -1171,6 +1171,48 @@ describe('DataSourceRedis', () => {
       ).rejects.toThrow('Invalid query operator: exact')
     })
 
+    it('inserts a dotted filter key as a nested document, and a re-run matches it', async () => {
+      const filter = { 'key': 'dotted', 'myprop.exact': 'sub' }
+      const first = await ds.upsertOne('album', filter, {
+        $set: { 'stats.count': 1 },
+        $setOnInsert: { 'meta.by': 'x' },
+      })
+      const second = await ds.upsertOne('album', filter, {
+        $set: { 'stats.count': 2 },
+      })
+      expect(first.upsertedCount).toBe(1)
+      expect(second.upsertedCount).toBe(0)
+      const docs = await ds.find('album', { key: 'dotted' })
+      expect(docs).toHaveLength(1)
+      expect(docs[0]).toMatchObject({
+        myprop: { exact: 'sub' },
+        stats: { count: 2 },
+        meta: { by: 'x' },
+      })
+      expect(docs[0]).not.toHaveProperty(['myprop.exact'])
+    })
+
+    it('upsertMany inserts dotted keys nested too', async () => {
+      await ds.upsertMany(
+        'album',
+        { 'key': 'dottedMany', 'a.b': 1 },
+        { $set: { 'a.c': 2 } }
+      )
+      const docs = await ds.find('album', { key: 'dottedMany' })
+      expect(docs).toHaveLength(1)
+      expect(docs[0].a).toEqual({ b: 1, c: 2 })
+    })
+
+    it('throws on a scalar and path conflict and on an unsafe path', async () => {
+      await expect(
+        ds.upsertOne('album', { key: 'c1', a: 1 }, { $set: { 'a.b': 2 } })
+      ).rejects.toThrow(/conflict/i)
+      await expect(
+        ds.upsertOne('album', { key: 'c2' }, { $set: { '__proto__.x': 1 } })
+      ).rejects.toThrow(/path/i)
+      expect(({} as Record<string, unknown>).x).toBeUndefined()
+    })
+
     it('adds the new id to the ids set on insert', async () => {
       await ds.upsertOne(
         'album',

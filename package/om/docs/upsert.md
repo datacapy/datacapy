@@ -62,7 +62,7 @@ On subsequent calls: updates only `{ rate, fetchedAt, source }`; `_id` and
 When no matching document is found, the insert document is assembled as:
 
 ```
-{ ...scalar fields from filter } + { ...$set } + { ...$setOnInsert }
+{ ...equality fields from filter } + { ...$set } + { ...$setOnInsert }  (merged per path)
 ```
 
 Equality fields from the filter (e.g. `{ currency: 'EUR' }`) are included so the
@@ -71,9 +71,16 @@ new document matches the filter. Strings, numbers, booleans, `null`, arrays and
 nested plain objects and `RegExp` patterns are skipped, as are logical operators
 (`$or`, `$and`) and any conditions inside them.
 
-A dotted path such as `{ 'meta.kind': 'a' }` is kept as the flat literal key
-`'meta.kind'` rather than expanded into a nested document, so a re-run of the
-same upsert does not match the document it inserted.
+A dotted key (`'meta.kind'`) in the filter, `$set` or `$setOnInsert` expands
+into a nested document, as the matchers and the update path read it, so a re-run
+of the same upsert matches the document it inserted. Sources merge per path, not
+per top-level key: `{ 'a.b': 1 }` in the filter and `{ 'a.c': 2 }` in `$set`
+give `{ a: { b: 1, c: 2 } }`. For the same path, `$setOnInsert` wins over
+`$set`, which wins over the filter.
+
+A scalar and a path under it (`a` and `a.b`) conflict and throw, and so does an
+empty segment or `__proto__`, `constructor` or `prototype`. Documents already
+stored with flat dotted keys are not migrated.
 
 ## Data-source behaviour
 
