@@ -60,7 +60,7 @@
     "cspell": "^10.5.2",
     "cz-customizable": "^7.5.4",
     "lint-staged": "^17.6.3",
-    "prettier": "^3.10.1"
+    "prettier": "^3.10.2"
   },
   "engines": {
     "node": ">=20.0.0",
