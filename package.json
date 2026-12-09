@@ -59,7 +59,7 @@
     "commitizen": "^5.0.2",
     "cspell": "^10.7.0",
     "cz-customizable": "^7.5.4",
-    "lint-staged": "^17.6.3",
+    "lint-staged": "^17.7.0",
     "prettier": "^3.10.2"
   },
   "engines": {
