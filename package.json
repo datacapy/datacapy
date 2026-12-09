@@ -56,7 +56,7 @@
     "@cspell/dict-node": "^5.0.9",
     "@cspell/dict-npm": "^5.2.59",
     "@cspell/dict-typescript": "^3.2.3",
-    "commitizen": "^5.0.2",
+    "commitizen": "^6.0.0",
     "cspell": "^10.7.0",
     "cz-customizable": "^7.5.4",
     "lint-staged": "^17.6.3",
