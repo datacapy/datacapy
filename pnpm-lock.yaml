@@ -170,8 +170,8 @@ importers:
         specifier: ^7.10.0
         version: 7.10.0
       mysql2:
-        specifier: ^3.26.0
-        version: 3.26.0(@types/node@26.6.11)
+        specifier: ^3.26.1
+        version: 3.26.1(@types/node@26.6.11)
       prettier:
         specifier: 3.10.2
         version: 3.10.2
@@ -2847,8 +2847,8 @@ packages:
     resolution: {integrity: sha512-BzQguy9W9NJgoVn2mRWzbFrFWWztGCcng2QI9+41frfk+Athwgx3qhqhvStz7ExeUUu7Kzw427sNzHpEZNINog==}
     engines: {node: '>=16.0.0'}
 
-  mysql2@3.26.0:
-    resolution: {integrity: sha512-zM3GPCWL1gHvOr+9IWoYxKLTWGQlY1n+m1lTRClgXp6IN+xcSpoZC+XMJbH3i+0ZRZPxCIxbPjn2uuVpGO90Hg==}
+  mysql2@3.26.1:
+    resolution: {integrity: sha512-oaKGziozCVXn3/UQyGIvtSqdWyjbPx04+7/p9QAWOmPkUVSirQpzYaiT6stQys2dOeakrHvM4q46YUXpmUkt8w==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': '>= 8'
@@ -6496,7 +6496,7 @@ snapshots:
 
   mylas@2.1.14: {}
 
-  mysql2@3.26.0(@types/node@26.6.11):
+  mysql2@3.26.1(@types/node@26.6.11):
     dependencies:
       '@types/node': 26.6.11
       aws-ssl-profiles: 1.1.2
