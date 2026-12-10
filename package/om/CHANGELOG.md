@@ -1,5 +1,43 @@
 # @datacapy/om
 
+## 2.0.3
+
+### Patch Changes
+
+- d5d9819: MySQL: `bulkWrite` on a table that does not exist now returns the
+  zero result when the batch has no insert, as `find`, `updateMany` and
+  `deleteMany` do, instead of failing with a raw driver error. A batch with an
+  insert still creates the table.
+- 1ac665b: MySQL: concurrent queries on different tables no longer look up
+  generated columns on each other's table, which could miss an index or name a
+  column that does not exist.
+- 101d379: MySQL: an update with nothing to set no longer sends empty SQL from
+  `updateMany`, or misaligns `bulkWrite` results with their operations.
+- f7b6d55: MySQL: an upsert with only `$setOnInsert` no longer inserts a
+  duplicate when a matching document already exists.
+- d067824: Redis: a `Date` in a query is now compared by time. A bare `Date`
+  value no longer matches every document, and `$eq`, `$ne`, `$gt`, `$gte`,
+  `$lt`, `$lte`, `$in` and `$nin` work against stored dates.
+- 7ca97ea: Redis: `$or` and `$and` no longer cause the other keys in the same
+  query to be ignored, which could match, update or delete unrelated documents.
+- f68d7af: Redis: a query using an unsupported operator (for example `$regex`),
+  or a nested-object value such as `{ meta: { a: 1 } }`, now throws
+  `Invalid query operator` instead of matching every document, including in
+  updates and deletes. This is a behaviour change for existing users of the
+  Redis datasource; the supported operators are listed in
+  `docs/architecture.md`.
+- 7573007: Upsert: a `Date` value in the filter is now kept in the inserted
+  document on MySQL and Redis. Previously it was dropped, so a re-run of the
+  same upsert never matched the document it had inserted.
+- e63ddd4: Upsert on MySQL and Redis: when nothing matches, dotted keys in the
+  filter, `$set` and `$setOnInsert` now expand into a nested document and merge
+  per path, as the matchers and the update path already read them. Previously
+  they were stored as flat literal keys, so a re-run never matched. A scalar and
+  a path under it, or an unsafe path segment, now throws. Documents already
+  stored with flat dotted keys are not migrated.
+- 452d0b0: MySQL and Redis: an upsert that inserts no longer stores `$or` or
+  `$and` from the filter as fields of the new document.
+
 ## 2.0.2
 
 ### Patch Changes
