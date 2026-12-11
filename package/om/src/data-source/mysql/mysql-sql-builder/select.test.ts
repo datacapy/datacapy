@@ -31,8 +31,20 @@ describe('MysqlSqlBuilder - buildSelectQuery', () => {
       options
     )
     expect(result.sql).toContain('ORDER BY')
-    expect(result.sql).toContain("jdoc->>'$.name' ASC")
-    expect(result.sql).toContain("jdoc->>'$.age' DESC")
+    expect(result.sql).toContain("jdoc->'$.name' ASC")
+    expect(result.sql).toContain("jdoc->'$.age' DESC")
+  })
+
+  it('sorts a promoted field on its JSON value, not its generated column, which can truncate', async () => {
+    sqlBuilder.setColumnExistsChecker(
+      async (_table, column) => column === 'gen_createdAt',
+      'users'
+    )
+    const result = await sqlBuilder.buildSelectQuery('users', undefined, {
+      sort: { createdAt: -1 },
+    })
+    expect(result.sql).toContain("ORDER BY jdoc->'$.createdAt' DESC")
+    expect(result.sql).not.toContain('gen_createdAt')
   })
 
   it('should build SELECT query with limit and offset', async () => {

@@ -14,6 +14,7 @@ import {
   BulkWriteOp,
   QueryPersistResultBulk,
 } from './interface'
+import { MongodbFilterNormaliser } from './mongodb/mongodb-filter-normaliser'
 import { MongodbTransactionLease } from './mongodb/mongodb-transaction-lease'
 
 export interface DataSourceMongodbConfig {
@@ -28,6 +29,7 @@ export interface DataSourceMongodbConfig {
 
 export class DataSourceMongodb implements DataSourceInterface {
   protected config: DataSourceMongodbConfig
+  private filters = new MongodbFilterNormaliser()
   private client: MongoClient
   private db: any
   // Count of currently outstanding MongodbTransactionLease instances issued by
@@ -85,7 +87,9 @@ export class DataSourceMongodb implements DataSourceInterface {
     query = query ? query : {}
     options = options ? options : {}
     const collection = this.getCollection(collectionName, session)
-    return collection.find(query, this._findOptionsNormalize(options)).toArray()
+    return collection
+      .find(this.filters.normalise(query), this._findOptionsNormalize(options))
+      .toArray()
   }
 
   findOne<Type>(
@@ -97,7 +101,10 @@ export class DataSourceMongodb implements DataSourceInterface {
     query = query ? query : {}
     options = options ? options : {}
     const collection = this.getCollection(collectionName, session)
-    return collection.findOne(query, this._findOptionsNormalize(options))
+    return collection.findOne(
+      this.filters.normalise(query),
+      this._findOptionsNormalize(options)
+    )
   }
 
   count(
@@ -109,7 +116,10 @@ export class DataSourceMongodb implements DataSourceInterface {
     query = query ? query : {}
     options = options ? options : {}
     const collection = this.getCollection(collectionName, session)
-    return collection.countDocuments(query, this._findOptionsNormalize(options))
+    return collection.countDocuments(
+      this.filters.normalise(query),
+      this._findOptionsNormalize(options)
+    )
   }
 
   async groupCount(
@@ -136,7 +146,7 @@ export class DataSourceMongodb implements DataSourceInterface {
     ];
     */
     let pipeline: QueryPipeline[] = []
-    if (query) pipeline.push({ $match: query })
+    if (query) pipeline.push({ $match: this.filters.normalise(query) })
     let aggregateId = {}
     groupFields.forEach((field) => {
       aggregateId[field] = '$' + field
@@ -177,7 +187,7 @@ export class DataSourceMongodb implements DataSourceInterface {
     */
 
     var pipeline: QueryPipeline[] = []
-    if (query) pipeline.push({ $match: query })
+    if (query) pipeline.push({ $match: this.filters.normalise(query) })
     var aggregateId = {}
     groupFields.forEach((field) => {
       aggregateId[field] = '$' + field
@@ -235,7 +245,7 @@ export class DataSourceMongodb implements DataSourceInterface {
     options = options ? options : {}
     var collection = this.getCollection(collectionName, session)
     var response = await collection.updateMany(
-      querySelect,
+      this.filters.normalise(querySelect),
       queryUpdate,
       options
     )
@@ -251,7 +261,11 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<QueryPersistResult> {
     options = options ? options : {}
     var collection = this.getCollection(collectionName, session)
-    var response = await collection.updateOne(querySelect, queryUpdate, options)
+    var response = await collection.updateOne(
+      this.filters.normalise(querySelect),
+      queryUpdate,
+      options
+    )
     return { count: response.modifiedCount + response.upsertedCount }
   }
 
@@ -264,10 +278,14 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<QueryPersistResultUpsert> {
     options = options ? options : {}
     const collection = this.getCollection(collectionName, session)
-    const response = await collection.updateMany(filter, update, {
-      ...options,
-      upsert: true,
-    })
+    const response = await collection.updateMany(
+      this.filters.normalise(filter),
+      update,
+      {
+        ...options,
+        upsert: true,
+      }
+    )
     return {
       count: response.modifiedCount + response.upsertedCount,
       upsertedCount: response.upsertedCount,
@@ -284,10 +302,14 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<QueryPersistResultUpsert> {
     options = options ? options : {}
     const collection = this.getCollection(collectionName, session)
-    const response = await collection.updateOne(filter, update, {
-      ...options,
-      upsert: true,
-    })
+    const response = await collection.updateOne(
+      this.filters.normalise(filter),
+      update,
+      {
+        ...options,
+        upsert: true,
+      }
+    )
     return {
       count: response.modifiedCount + response.upsertedCount,
       upsertedCount: response.upsertedCount,
@@ -302,7 +324,7 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<QueryPersistResult> {
     var collection = this.getCollection(collectionName, session)
-    var response = await collection.deleteMany(query)
+    var response = await collection.deleteMany(this.filters.normalise(query))
     return { count: response.deletedCount }
   }
 
@@ -313,7 +335,7 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<QueryPersistResult> {
     var collection = this.getCollection(collectionName, session)
-    var response = await collection.deleteOne(query)
+    var response = await collection.deleteOne(this.filters.normalise(query))
     return { count: response.deletedCount }
   }
 
@@ -350,21 +372,25 @@ export class DataSourceMongodb implements DataSourceInterface {
       } else if ('updateOne' in op) {
         return {
           updateOne: {
-            filter: op.updateOne.filter,
+            filter: this.filters.normalise(op.updateOne.filter),
             update: op.updateOne.update,
           },
         }
       } else if ('updateMany' in op) {
         return {
           updateMany: {
-            filter: op.updateMany.filter,
+            filter: this.filters.normalise(op.updateMany.filter),
             update: op.updateMany.update,
           },
         }
       } else if ('deleteOne' in op) {
-        return { deleteOne: { filter: op.deleteOne.filter } }
+        return {
+          deleteOne: { filter: this.filters.normalise(op.deleteOne.filter) },
+        }
       } else if ('deleteMany' in op) {
-        return { deleteMany: { filter: op.deleteMany.filter } }
+        return {
+          deleteMany: { filter: this.filters.normalise(op.deleteMany.filter) },
+        }
       } else {
         throw new Error('Unsupported bulkWrite operation')
       }

@@ -11,6 +11,7 @@ import {
 
 // mysql2's promise QueryResult union isn't statement-indexed for multipleStatements queries
 type MysqlBulkStatementResult = { affectedRows: number; insertId: number }
+import { MysqlDocumentIds } from './mysql/mysql-document-ids'
 import { MysqlSqlBuilder } from './mysql/mysql-sql-builder'
 import { MysqlForwardingDataSource } from './mysql/mysql-forwarding-data-source'
 import { MysqlQueryOperations } from './mysql/mysql-query-operations'
@@ -36,6 +37,7 @@ export class DataSourceMysql
   private pool: Pool
   private config: DataSourceMysqlConfig
   private sqlBuilder: MysqlSqlBuilder
+  private documentIds = new MysqlDocumentIds()
   private bulkPool: Pool | null = null
   protected queryOps: MysqlQueryOperations
   private schemaManager: MysqlSchemaManager
@@ -151,7 +153,10 @@ export class DataSourceMysql
     for (const op of ops) {
       if ('insertOne' in op) {
         statements.push(
-          sqlBuilder.buildInsertOneQuery(tableName, op.insertOne.document)
+          sqlBuilder.buildInsertOneQuery(
+            tableName,
+            this.documentIds.ensure(op.insertOne.document)
+          )
         )
       } else if ('updateOne' in op) {
         statements.push(
@@ -237,7 +242,9 @@ export class DataSourceMysql
         const stmtResult = perStatementResults[statementIndex]
         if ('insertOne' in op) {
           result.insertedCount += stmtResult.affectedRows
-          result.insertedIds[opIndex] = stmtResult.insertId
+          result.insertedIds[opIndex] = this.documentIds.idOf(
+            op.insertOne.document
+          )
         } else if ('updateOne' in op || 'updateMany' in op) {
           // MySQL's affectedRows conflates matched/modified (CLIENT_FOUND_ROWS not set)
           result.matchedCount += stmtResult.affectedRows

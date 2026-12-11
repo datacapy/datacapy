@@ -1,0 +1,458 @@
+// cspell:ignore Gizmo Bellows Crucible Anvil skus nvil
+import assert from 'node:assert/strict'
+import { after, before, beforeEach, describe, it } from 'node:test'
+
+import { bsonIdToUniqueId, uniqueIdToBsonId } from '@datacapy/id'
+
+import {
+  ModelManager,
+  Repo,
+  RepoRelationBuilder as relb,
+  Schema,
+  SchemaBuilder as sb,
+} from '../dist/index'
+
+// Real MySQL and MongoDB, started by scripts/test-integration.sh. These run in plain Node
+// (node:test) because the MongoDB driver cannot complete its handshake inside Jest's sandbox.
+
+const MYSQL = {
+  host: process.env.DATACAPY_TEST_MYSQL_HOST ?? '127.0.0.1',
+  port: Number(process.env.DATACAPY_TEST_MYSQL_PORT ?? 33307),
+  user: 'root',
+  password: process.env.DATACAPY_TEST_MYSQL_PASSWORD ?? 'test',
+  database: 'datacapy_cross_backend_test',
+  ensureDatabase: true,
+  // The throwaway container is reached over plain TCP on localhost.
+  allowPublicKeyRetrieval: true,
+}
+const MONGO_URL = `${process.env.DATACAPY_TEST_MONGO_URL ?? 'mongodb://127.0.0.1:27018'}/datacapy_cross_backend_test`
+
+type Backend = 'mysql' | 'mongodb'
+const BACKENDS: Backend[] = ['mysql', 'mongodb']
+
+function dataSourceConfig(name: string, type: Backend) {
+  return type === 'mysql'
+    ? { name, type, config: MYSQL }
+    : { name, type, config: { url: MONGO_URL } }
+}
+
+interface Product {
+  _id?: string
+  sku: string
+  name: string
+  price: number
+  tags: string[]
+  discontinuedAt?: Date
+  createdAt?: Date
+}
+
+// A string id that is the same on both backends keeps copies and relations simple.
+const PRODUCTS: Product[] = [
+  {
+    _id: 'prod-1',
+    sku: 'A1',
+    name: 'Anvil',
+    price: 40,
+    tags: ['heavy', 'metal'],
+  },
+  { _id: 'prod-2', sku: 'B2', name: 'Bellows', price: 15, tags: ['forge'] },
+  {
+    _id: 'prod-3',
+    sku: 'C3',
+    name: 'Crucible',
+    price: 25,
+    tags: ['forge', 'metal'],
+  },
+  { _id: 'prod-4', sku: 'D4', name: 'Dies', price: 60, tags: ['metal'] },
+  {
+    _id: 'prod-5',
+    sku: 'E5',
+    name: 'Gizmo',
+    price: 5,
+    tags: [],
+    discontinuedAt: new Date(0),
+  },
+]
+
+async function managerWith(
+  dataSources: Array<{ name: string; type: Backend }>,
+  repos: Array<Repo<any>>
+): Promise<ModelManager> {
+  const modelManager = new ModelManager({
+    dataSources: dataSources.map((d) => dataSourceConfig(d.name, d.type)),
+    repos,
+  } as never)
+  await modelManager.init()
+  return modelManager
+}
+
+async function clean(modelManager: ModelManager, repoNames: string[]) {
+  for (const name of repoNames) {
+    await modelManager.getRepo(name).deleteMany({})
+  }
+}
+
+async function shutdownAfterClean(
+  modelManager: ModelManager,
+  repoNames: string[]
+) {
+  try {
+    await clean(modelManager, repoNames)
+  } finally {
+    await modelManager.shutdown()
+  }
+}
+
+for (const backend of BACKENDS) {
+  describe(`one API, ${backend} backend`, () => {
+    let modelManager: ModelManager
+    let repo: Repo<Product>
+
+    before(async () => {
+      modelManager = await managerWith(
+        [{ name: 'db', type: backend }],
+        [new Repo<Product>({ name: 'xb_product', dataSource: 'db' } as never)]
+      )
+      repo = modelManager.getRepo<Product>('xb_product')
+    })
+    after(() => shutdownAfterClean(modelManager, ['xb_product']))
+    beforeEach(async () => {
+      await clean(modelManager, ['xb_product'])
+      await repo.insertMany(PRODUCTS.map((p) => ({ ...p })))
+    })
+
+    const skus = async (query: object, options: object = {}) =>
+      Array.from(
+        await repo.find(query, { sort: { sku: 1 }, ...options }),
+        (p) => p.sku
+      )
+
+    it('runs the portable operators identically', async () => {
+      assert.deepEqual(await skus({ price: { $gt: 20 } }), ['A1', 'C3', 'D4'])
+      assert.deepEqual(await skus({ price: { $gte: 15, $lt: 40 } }), [
+        'B2',
+        'C3',
+      ])
+      assert.deepEqual(await skus({ sku: { $in: ['A1', 'E5'] } }), ['A1', 'E5'])
+      assert.deepEqual(await skus({ sku: { $nin: ['A1', 'E5'] } }), [
+        'B2',
+        'C3',
+        'D4',
+      ])
+      assert.deepEqual(
+        await skus({ $or: [{ price: { $lt: 10 } }, { sku: 'D4' }] }),
+        ['D4', 'E5']
+      )
+      assert.deepEqual(await skus({ discontinuedAt: { $exists: true } }), [
+        'E5',
+      ])
+    })
+
+    it('treats a string $regex as a literal substring', async () => {
+      assert.deepEqual(await skus({ name: { $regex: '^A' } }), [])
+      assert.deepEqual(await skus({ name: { $regex: 'nvil' } }), ['A1'])
+      assert.deepEqual(await skus({ name: { $regex: 'a.v' } }), [])
+      assert.deepEqual(
+        await skus({ name: { $regex: 'ANVIL', $options: 'i' } }),
+        ['A1']
+      )
+    })
+
+    it('treats a RegExp as a real pattern', async () => {
+      assert.deepEqual(await skus({ name: { $regex: /^[AB]/ } }), ['A1', 'B2'])
+      assert.deepEqual(await skus({ name: { $regex: /^a/i } }), ['A1'])
+    })
+
+    it('sorts numbers numerically', async () => {
+      assert.deepEqual(await skus({}, { sort: { price: -1 } }), [
+        'D4',
+        'A1',
+        'C3',
+        'B2',
+        'E5',
+      ])
+      assert.deepEqual(
+        await skus({}, { sort: { price: -1 }, skip: 1, limit: 2 }),
+        ['A1', 'C3']
+      )
+    })
+
+    it('keeps the millisecond order of dates, even with a timestamp index on the field', async () => {
+      // A `timestamp` index keeps only whole seconds in its column. A sort must not use that column,
+      // or documents created in the same second tie and lose their order.
+      await repo.createIndex({ createdAt: 1 }, { typeHint: 'timestamp' })
+      await repo.insertMany([
+        {
+          _id: 'late',
+          sku: 'T3',
+          name: 't',
+          price: 1,
+          tags: [],
+          createdAt: new Date(1_700_000_000_900),
+        },
+        {
+          _id: 'early',
+          sku: 'T1',
+          name: 't',
+          price: 1,
+          tags: [],
+          createdAt: new Date(1_700_000_000_100),
+        },
+        {
+          _id: 'mid',
+          sku: 'T2',
+          name: 't',
+          price: 1,
+          tags: [],
+          createdAt: new Date(1_700_000_000_500),
+        },
+      ])
+      const order = async (direction: 1 | -1) =>
+        Array.from(
+          await repo.find(
+            { sku: { $in: ['T1', 'T2', 'T3'] } },
+            { sort: { createdAt: direction } }
+          ),
+          (p) => p._id
+        )
+      assert.deepEqual(await order(-1), ['late', 'mid', 'early'])
+      assert.deepEqual(await order(1), ['early', 'mid', 'late'])
+    })
+
+    it('updates and deletes identically', async () => {
+      await repo.updateMany({ price: { $lt: 30 } }, { $set: { name: 'Cheap' } })
+      assert.deepEqual(await skus({ name: 'Cheap' }), ['B2', 'C3', 'E5'])
+      await repo.deleteMany({ name: 'Cheap' })
+      assert.deepEqual(await skus({}), ['A1', 'D4'])
+    })
+
+    it('round-trips nested values and dates', async () => {
+      const gizmo = await repo.findOne({ sku: 'E5' })
+      assert.deepEqual(Array.from(gizmo?.tags ?? []), [])
+      assert.equal(new Date(gizmo?.discontinuedAt as Date).getTime(), 0)
+    })
+
+    it('generates an _id when the document has none', async () => {
+      const result = await repo.insertOne({
+        sku: 'Z9',
+        name: 'Zinc',
+        price: 1,
+        tags: [],
+      })
+      assert.equal(
+        typeof result.id === 'string' || typeof result.id === 'object',
+        true
+      )
+      const stored = await repo.findOne({ sku: 'Z9' })
+      assert.ok(stored?._id)
+      assert.equal(String(stored?._id), String(result.id))
+    })
+  })
+}
+
+describe('documents in different backends, related through one API', () => {
+  interface Customer {
+    _id?: string
+    name: string
+    orders?: Order[]
+  }
+  interface Order {
+    _id?: string
+    customerId: string
+    total: number
+    customer?: Customer
+  }
+  let modelManager: ModelManager
+
+  before(async () => {
+    modelManager = await managerWith(
+      [
+        { name: 'sql', type: 'mysql' },
+        { name: 'docs', type: 'mongodb' },
+      ],
+      [
+        new Repo<Customer>({
+          name: 'xb_customer',
+          dataSource: 'sql',
+          relations: {
+            orders: relb.hasMany('xb_order').pkey('_id').key('customerId'),
+          },
+        } as never),
+        new Repo<Order>({
+          name: 'xb_order',
+          dataSource: 'docs',
+          relations: {
+            customer: relb.belongsToOne('xb_customer').key('customerId'),
+          },
+        } as never),
+      ]
+    )
+  })
+  after(() => shutdownAfterClean(modelManager, ['xb_customer', 'xb_order']))
+
+  it('keeps each repo in its own database', () => {
+    assert.equal(
+      modelManager.getDataSource('sql').constructor.name,
+      'DataSourceMysql'
+    )
+    assert.equal(
+      modelManager.getDataSource('docs').constructor.name,
+      'DataSourceMongodb'
+    )
+  })
+
+  it('populates a MySQL parent with its MongoDB children, and back', async () => {
+    const customers = modelManager.getRepo<Customer>('xb_customer')
+    const orders = modelManager.getRepo<Order>('xb_order')
+    await clean(modelManager, ['xb_customer', 'xb_order'])
+
+    await customers.insertOne({ _id: 'cust-ada', name: 'Ada' })
+    await orders.insertMany([
+      { _id: 'ord-1', customerId: 'cust-ada', total: 10 },
+      { _id: 'ord-2', customerId: 'cust-ada', total: 32 },
+    ])
+
+    const loaded = await customers.findOne(
+      { name: 'Ada' },
+      { populate: { orders: true } }
+    )
+    assert.deepEqual(
+      Array.from(loaded?.orders ?? [], (o) => o.total).sort(),
+      [10, 32]
+    )
+
+    const order = await orders.findOne(
+      { total: 32 },
+      { populate: { customer: true } }
+    )
+    assert.equal(order?.customer?.name, 'Ada')
+  })
+})
+
+// A declared schema is what makes types survive a move between backends: MySQL keeps a Date as an
+// ISO string in its JSON column, and the schema casts it back to a Date on the way out.
+class SchemaProduct extends Schema.from(
+  sb.schema('xb_product').shape({
+    _id: sb.string(),
+    sku: sb.string().required(),
+    name: sb.string(),
+    price: sb.number(),
+    tags: sb.array(sb.string()),
+    discontinuedAt: sb.date(),
+  })
+) {}
+
+const COPIES: Array<[Backend, Backend]> = [
+  ['mongodb', 'mysql'],
+  ['mysql', 'mongodb'],
+]
+for (const [from, to] of COPIES) {
+  describe(`copy a collection from ${from} to ${to}`, () => {
+    let modelManager: ModelManager
+
+    before(async () => {
+      modelManager = await managerWith(
+        [
+          { name: 'from', type: from },
+          { name: 'to', type: to },
+        ],
+        [
+          new Repo<Product>({
+            name: 'xb_source',
+            dataSource: 'from',
+            schema: new SchemaProduct(),
+          } as never),
+          new Repo<Product>({
+            name: 'xb_target',
+            dataSource: 'to',
+            schema: new SchemaProduct(),
+          } as never),
+        ]
+      )
+    })
+    after(() => shutdownAfterClean(modelManager, ['xb_source', 'xb_target']))
+
+    it('moves every document, keeping _id and values', async () => {
+      const source = modelManager.getRepo<Product>('xb_source')
+      const target = modelManager.getRepo<Product>('xb_target')
+      await clean(modelManager, ['xb_source', 'xb_target'])
+      await source.insertMany(PRODUCTS.map((p) => ({ ...p })))
+
+      // The recipe: page through the source in _id order, insertMany into the target.
+      const pageSize = 2
+      let copied = 0
+      for (;;) {
+        const page = await source.find(
+          {},
+          { sort: { _id: 1 }, skip: copied, limit: pageSize }
+        )
+        if (page.length === 0) break
+        await target.insertMany(page)
+        copied += page.length
+      }
+
+      assert.equal(copied, PRODUCTS.length)
+      const a = await source.find({}, { sort: { _id: 1 } })
+      const b = await target.find({}, { sort: { _id: 1 } })
+      assert.deepEqual(b, a)
+    })
+  })
+}
+
+describe('migrate documents with MongoDB ObjectIds to MySQL', () => {
+  interface Note {
+    _id?: unknown
+    text: string
+    parentId?: unknown
+  }
+  let modelManager: ModelManager
+
+  before(async () => {
+    modelManager = await managerWith(
+      [
+        { name: 'from', type: 'mongodb' },
+        { name: 'to', type: 'mysql' },
+      ],
+      [
+        new Repo<Note>({ name: 'xb_note_source', dataSource: 'from' } as never),
+        new Repo<Note>({ name: 'xb_note_target', dataSource: 'to' } as never),
+      ]
+    )
+  })
+  after(() =>
+    shutdownAfterClean(modelManager, ['xb_note_source', 'xb_note_target'])
+  )
+
+  it('converts each 24-character ObjectId to a 15 to 17 character id, references included, and back', async () => {
+    const source = modelManager.getRepo<Note>('xb_note_source')
+    const target = modelManager.getRepo<Note>('xb_note_target')
+    await clean(modelManager, ['xb_note_source', 'xb_note_target'])
+
+    // MongoDB generates the ObjectIds. The second note refers to the first.
+    const first = await source.insertOne({ text: 'first' })
+    await source.insertOne({ text: 'second', parentId: first.id })
+
+    // The recipe: a MySQL _id column holds 17 characters, so re-encode every ObjectId, in _id and in
+    // each field that refers to one. The encoding is lossless in both directions.
+    const toId = (value: unknown) => bsonIdToUniqueId(String(value))
+    for (const doc of await source.find({}, { sort: { text: -1 } })) {
+      await target.insertOne({
+        ...doc,
+        _id: toId(doc._id),
+        ...(doc.parentId ? { parentId: toId(doc.parentId) } : {}),
+      })
+    }
+
+    const copied = await target.find({}, { sort: { text: -1 } })
+    assert.equal(copied.length, 2)
+    for (const note of copied) {
+      assert.match(String(note._id), /^[0-9A-Za-z]{15,17}$/)
+    }
+    const [firstCopy, secondCopy] = [
+      copied.find((n) => n.text === 'first'),
+      copied.find((n) => n.text === 'second'),
+    ]
+    assert.equal(secondCopy?.parentId, firstCopy?._id)
+    assert.equal(uniqueIdToBsonId(String(firstCopy?._id)), String(first.id))
+  })
+})

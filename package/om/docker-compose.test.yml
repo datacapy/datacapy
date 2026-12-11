@@ -1,0 +1,34 @@
+# cspell:ignore tmpfs healthcheck mysqladmin
+# Throwaway MySQL and MongoDB for the real-database suites (integration/*.integration.ts).
+# Started by scripts/test-integration.sh. Data lives in tmpfs, so nothing persists between runs.
+# Ports differ from the defaults so a local MySQL or MongoDB is left alone.
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: datacapy-om-test-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: test
+    ports:
+      - '33307:3306'
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-ptest']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+  mongodb:
+    image: mongo:7
+    container_name: datacapy-om-test-mongodb
+    ports:
+      - '27018:27017'
+    tmpfs:
+      - /data/db
+    healthcheck:
+      test:
+        ['CMD', 'mongosh', '--quiet', '--eval', 'db.runCommand({ ping: 1 })']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s

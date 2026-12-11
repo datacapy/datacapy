@@ -34,3 +34,17 @@ await repo.createIndex({ email: 1 }, { name: 'idx_email' })
   [Architecture](../package/om/docs/architecture.md#transactions).
 
 Details and type hints for dates and numbers: [MySQL Indexes](../package/om/docs/mysql-indexes.md).
+
+## Moving between datasources
+
+The same repository code runs on each datasource, so what differs is worth knowing before you move
+data.
+
+- **`_id`.** MongoDB gives a new document an ObjectId. MySQL gives it a 15-character
+  [`@datacapy/id`](../package/id/README.md). Either way a document you insert has an `_id` afterwards,
+  and the insert result reports it. An `_id` you supply is kept.
+- **Types come from the schema.** MySQL keeps a document as JSON, so a `Date` is stored as an ISO
+  string. Declare the field as a date in the schema and it is cast back to a `Date` on read, the same
+  as on MongoDB. Without a schema, MySQL returns the string.
+- **ObjectIds do not fit a MySQL `_id`.** Re-encode them with `bsonIdToUniqueId` as you copy. See
+  [Use cases](use-cases.md#move-data-between-backends).

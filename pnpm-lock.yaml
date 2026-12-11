@@ -129,6 +129,9 @@ importers:
 
   package/om:
     dependencies:
+      '@datacapy/id':
+        specifier: workspace:*
+        version: link:../id
       '@datacapy/schema':
         specifier: workspace:*
         version: link:../schema
