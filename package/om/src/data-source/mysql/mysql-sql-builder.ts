@@ -32,6 +32,20 @@ export class MysqlSqlBuilder {
     this.whereBuilder.setColumnExistsChecker(checker, tableName)
   }
 
+  /**
+   * The expression to ORDER BY for a field: the JSON value itself (`->`), never the text
+   * extraction `->>`, because MySQL compares JSON numbers numerically while the extracted text
+   * would sort '60' before '9'.
+   *
+   * A promoted field's generated column is deliberately not used. Its type can be narrower than the
+   * stored value: the `date`, `datetime` and `timestamp` hints keep only the day or the whole
+   * second, and `int` and `decimal` round. Sorting on it would tie documents created in the same
+   * second and lose their millisecond order. Ordering never used those columns' indexes either.
+   */
+  private buildSortExpression(field: string): string {
+    return `${JSON_DOCUMENT_COLUMN_NAME}->'$.${sanitizeJsonPathKey(field)}'`
+  }
+
   async buildSelectQuery(
     tableName: string,
     query?: QuerySelection,
@@ -60,8 +74,7 @@ export class MysqlSqlBuilder {
       const sortFields = Object.entries(options.sort)
         .map(
           ([field, order]) =>
-            `${JSON_DOCUMENT_COLUMN_NAME}->>'$.${sanitizeJsonPathKey(field)}'` +
-            ` ${order === 1 ? 'ASC' : 'DESC'}`
+            `${this.buildSortExpression(field)} ${order === 1 ? 'ASC' : 'DESC'}`
         )
         .join(', ')
       orderByClause = `ORDER BY ${sortFields}`

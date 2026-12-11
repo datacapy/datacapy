@@ -8,6 +8,7 @@ import {
   QueryPersistResultUpsert,
 } from '../interface'
 import { JSON_DOCUMENT_COLUMN_NAME } from './mysql-constants'
+import { MysqlDocumentIds } from './mysql-document-ids'
 import { MysqlSqlBuilder } from './mysql-sql-builder'
 import { ObjectPathAccessor } from '@datacapy/schema'
 import { UpsertFilter } from '../upsert-filter'
@@ -30,6 +31,8 @@ export interface MysqlQueryOperationsDeps {
 // pool) and MysqlTransactionLease (queries routed to a single leased PoolConnection). Extracted
 // so transaction leases do not duplicate this logic - see the "Checkout/Lease Semantics" design.
 export class MysqlQueryOperations {
+  private documentIds = new MysqlDocumentIds()
+
   constructor(private deps: MysqlQueryOperationsDeps) {}
 
   // A WHERE builder holds its table and column checker as state across awaits, so each query
@@ -112,21 +115,19 @@ export class MysqlQueryOperations {
       await this.deps.createTable(tableName)
     }
 
+    this.documentIds.ensureAll(objects)
     const { sql, values } = this.deps.sqlBuilder.buildInsertManyQuery(
       tableName,
       objects
     )
 
-    const [result]: [{ affectedRows: number; insertId: number }] =
-      await this.deps.query(sql, values)
+    const [result]: [{ affectedRows: number }] = await this.deps.query(
+      sql,
+      values
+    )
     return {
       count: result.affectedRows,
-      ids: result.insertId
-        ? Array.from(
-            { length: result.affectedRows },
-            (_, i) => result.insertId + i
-          )
-        : [],
+      ids: objects.map((object) => this.documentIds.idOf(object)),
     }
   }
 
@@ -139,16 +140,19 @@ export class MysqlQueryOperations {
       await this.deps.createTable(tableName)
     }
 
+    this.documentIds.ensure(object)
     const { sql, values } = this.deps.sqlBuilder.buildInsertOneQuery(
       tableName,
       object
     )
 
-    const [result]: [{ affectedRows: number; insertId: number }] =
-      await this.deps.query(sql, values)
+    const [result]: [{ affectedRows: number }] = await this.deps.query(
+      sql,
+      values
+    )
     return {
       count: result.affectedRows,
-      id: result.insertId,
+      id: this.documentIds.idOf(object),
     }
   }
 

@@ -181,3 +181,13 @@ repo.find({
 })
 // Emits: (`gen_email_lower` LIKE ? OR `gen_nameFirst_lower` LIKE ? OR `gen_nameLast_lower` LIKE ?)
 ```
+
+## Sorting
+
+A `sort` orders by the JSON value of the field, so numbers sort numerically,
+strings by their bytes and ISO dates chronologically, down to the millisecond.
+It does not use a promoted field's column: the column's type can be narrower
+than the stored value (`date` keeps the day, `datetime` and `timestamp` the
+whole second, `int` and `decimal` round), and sorting on it would tie documents
+the value can tell apart. A sort therefore reads the JSON and is not served by
+an index.

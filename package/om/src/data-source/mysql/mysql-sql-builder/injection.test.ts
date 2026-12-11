@@ -15,8 +15,8 @@ describe('MysqlSqlBuilder - SQL Injection Protection', () => {
         undefined,
         options
       )
-      expect(result.sql).toContain("jdoc->>'$.name123' ASC")
-      expect(result.sql).toContain("jdoc->>'$.field_name' DESC")
+      expect(result.sql).toContain("jdoc->'$.name123' ASC")
+      expect(result.sql).toContain("jdoc->'$.field_name' DESC")
     })
 
     it('should accept valid nested field names with dots', async () => {
@@ -26,8 +26,8 @@ describe('MysqlSqlBuilder - SQL Injection Protection', () => {
         undefined,
         options
       )
-      expect(result.sql).toContain("jdoc->>'$.address.city' ASC")
-      expect(result.sql).toContain("jdoc->>'$.user.profile.age' DESC")
+      expect(result.sql).toContain("jdoc->'$.address.city' ASC")
+      expect(result.sql).toContain("jdoc->'$.user.profile.age' DESC")
     })
 
     it('should reject field names with SQL injection attempts - single quote', async () => {

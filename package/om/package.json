@@ -11,6 +11,8 @@
     "build-minimise": "find ./dist -type d -name '_tests' -exec rm -rf {} + && find ./dist -type f -name '*.test.*' -delete && find ./dist -type d -name 'test-utils' -exec rm -rf {} +",
     "clean": "rm -fr ./dist/*",
     "test": "jest",
+    "test:integration": "./scripts/test-integration.sh",
+    "test:integration:down": "docker compose -f docker-compose.test.yml down -v",
     "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,json}\"",
     "typecheck": "tsc --noEmit",
     "test-fixtures-build": "cd ./src/__tests__/fixtures && tsc",
@@ -47,8 +49,9 @@
     "typescript-eslint": "^8.75.0"
   },
   "dependencies": {
-    "clone": "^2.1.2",
-    "@datacapy/schema": "workspace:*"
+    "@datacapy/id": "workspace:*",
+    "@datacapy/schema": "workspace:*",
+    "clone": "^2.1.2"
   },
   "peerDependencies": {
     "ioredis": "^5.0.0",

@@ -12,6 +12,10 @@ import { JSON_DOCUMENT_COLUMN_NAME } from './mysql/mysql-constants'
 
 jest.mock('mysql2/promise')
 
+// MySQL has no auto-increment key, so the datasource generates the _id of a new document
+// (the way the MongoDB driver does) and reports it, instead of the mocked insertId.
+const GENERATED_ID = expect.stringMatching(/^[0-9A-Za-z]{15}$/)
+
 describe('DataSourceMysql', () => {
   let dataSource: DataSourceMysql
   let mockQuery: jest.Mock
@@ -430,7 +434,11 @@ describe('DataSourceMysql', () => {
         { email: 'x@y.com' },
         { $set: { name: 'Bob' } }
       )
-      expect(result).toEqual({ count: 1, upsertedCount: 1, upsertedId: 42 })
+      expect(result).toEqual({
+        count: 1,
+        upsertedCount: 1,
+        upsertedId: GENERATED_ID,
+      })
     })
 
     it('should merge scalar filter fields with $set fields into the insert document', async () => {
@@ -497,6 +505,7 @@ describe('DataSourceMysql', () => {
           (c[0] as string).trim().toUpperCase().startsWith('INSERT')
         )
         expect(JSON.parse(insertCall[1][0])).toEqual({
+          _id: GENERATED_ID,
           key: 'a',
           myprop: { exact: 'sub' },
           stats: { count: 1 },
@@ -641,7 +650,7 @@ describe('DataSourceMysql', () => {
       expect(result).toEqual({
         count: 1,
         upsertedCount: 1,
-        upsertedId: 3,
+        upsertedId: 'jpy1',
       })
     })
   })
@@ -689,7 +698,11 @@ describe('DataSourceMysql', () => {
         { email: 'a@b.com' },
         { $set: { name: 'Alice' } }
       )
-      expect(result).toEqual({ count: 1, upsertedCount: 1, upsertedId: 55 })
+      expect(result).toEqual({
+        count: 1,
+        upsertedCount: 1,
+        upsertedId: GENERATED_ID,
+      })
     })
 
     it('should merge scalar filter fields with $set for the insert document', async () => {
@@ -782,7 +795,7 @@ describe('DataSourceMysql', () => {
       expect(result).toEqual({
         count: 1,
         upsertedCount: 1,
-        upsertedId: 4,
+        upsertedId: 'chf1',
       })
     })
   })
@@ -894,7 +907,7 @@ describe('DataSourceMysql', () => {
       ])
 
       expect(result.insertedCount).toBe(1)
-      expect(result.insertedIds).toEqual({ 1: 10 })
+      expect(result.insertedIds).toEqual({ 1: GENERATED_ID })
     })
 
     it('returns zero counts without taking a connection when every update is a no-op', async () => {
@@ -966,7 +979,7 @@ describe('DataSourceMysql', () => {
         modifiedCount: 3,
         deletedCount: 2,
         upsertedCount: 0,
-        insertedIds: { 0: 10 },
+        insertedIds: { 0: GENERATED_ID },
         upsertedIds: {},
       })
       expect(mockConn.commit).toHaveBeenCalledTimes(1)
@@ -980,7 +993,7 @@ describe('DataSourceMysql', () => {
       ])
 
       expect(result.insertedCount).toBe(1)
-      expect(result.insertedIds).toEqual({ 0: 42 })
+      expect(result.insertedIds).toEqual({ 0: GENERATED_ID })
     })
 
     it('rolls back the transaction and rethrows on a rejected query, releasing the connection without closing the dedicated pool', async () => {
@@ -1420,6 +1433,7 @@ describe('DataSourceMysql', () => {
           (c[0] as string).trim().toUpperCase().startsWith('INSERT')
         )
         expect(JSON.parse(insertCall[1][0])).toEqual({
+          _id: GENERATED_ID,
           email: 'a@b.com',
           name: 'Alice',
         })
@@ -1481,9 +1495,57 @@ describe('DataSourceMysql', () => {
 
         const result = await run(method)
 
-        expect(result).toEqual({ count: 1, upsertedCount: 1, upsertedId: 3 })
+        expect(result).toEqual({
+          count: 1,
+          upsertedCount: 1,
+          upsertedId: GENERATED_ID,
+        })
         expect(statements()).toEqual(['SELECT', 'INSERT'])
       }
     )
+  })
+
+  describe('generated _id', () => {
+    beforeEach(() => {
+      jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
+    })
+
+    it('insertOne adds an _id to a document without one and returns it', async () => {
+      mockQuery.mockResolvedValueOnce([{ affectedRows: 1, insertId: 0 }])
+      const document: { _id?: string; name: string } = { name: 'Ada' }
+
+      const result = await dataSource.insertOne('users', document)
+
+      expect(document._id).toEqual(GENERATED_ID)
+      expect(result).toEqual({ count: 1, id: document._id })
+      expect(JSON.parse(mockQuery.mock.calls[0][1][0])._id).toBe(document._id)
+    })
+
+    it('insertOne keeps an _id the caller supplied', async () => {
+      mockQuery.mockResolvedValueOnce([{ affectedRows: 1, insertId: 0 }])
+
+      const result = await dataSource.insertOne('users', {
+        _id: 'ada',
+        name: 'Ada',
+      })
+
+      expect(result).toEqual({ count: 1, id: 'ada' })
+    })
+
+    it('insertMany gives each document its own _id and returns them in order', async () => {
+      mockQuery.mockResolvedValueOnce([{ affectedRows: 3, insertId: 0 }])
+      const documents: Array<{ _id?: string; name: string }> = [
+        { name: 'a' },
+        { _id: 'kept', name: 'b' },
+        { name: 'c' },
+      ]
+
+      const result = await dataSource.insertMany('users', documents)
+
+      expect(result.count).toBe(3)
+      expect(result.ids).toEqual([GENERATED_ID, 'kept', GENERATED_ID])
+      expect(result.ids).toEqual(documents.map((d) => d._id))
+      expect(new Set(Object.values(result.ids)).size).toBe(3)
+    })
   })
 })
