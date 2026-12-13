@@ -1,5 +1,12 @@
 # @datacapy/migrate
 
+## 0.1.9
+
+### Patch Changes
+
+- Updated dependencies [7a641ad]
+  - @datacapy/om@2.0.4
+
 ## 0.1.8
 
 ### Patch Changes
