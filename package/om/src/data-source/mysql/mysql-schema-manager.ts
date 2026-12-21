@@ -67,6 +67,33 @@ export class MysqlSchemaManager {
     return precise
   }
 
+  async upgradeDateColumns(tableName?: string): Promise<number> {
+    const query = this.deps.sqlBuilder.buildOldDateColumnsQuery(tableName)
+    const [rows] = await this.deps.query(query, tableName ? [tableName] : [])
+
+    const tables = new Map<
+      string,
+      Array<{ columnName: string; field: string }>
+    >()
+    for (const { tableName: table, columnName, expression } of rows) {
+      // The column name cannot tell `a.b` from `a_b`, so take the path from the definition
+      const field = /\$\.([A-Za-z0-9_."]+?)\\?'/.exec(expression)?.[1]
+      if (!field) {
+        throw new Error(
+          `Cannot tell which field column ${table}.${columnName} holds: ${expression}`
+        )
+      }
+      tables.set(table, [...(tables.get(table) ?? []), { columnName, field }])
+    }
+
+    for (const [table, columns] of tables) {
+      await this.deps.query(
+        this.deps.sqlBuilder.buildUpgradeDateColumnsQuery(table, columns)
+      )
+    }
+    return rows.length
+  }
+
   async indexExists(tableName: string, indexName: string): Promise<boolean> {
     const cacheKey = `${tableName}.${indexName}`
     if (this.indexExistsCache.has(cacheKey)) {

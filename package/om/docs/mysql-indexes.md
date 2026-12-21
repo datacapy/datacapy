@@ -193,7 +193,17 @@ everything the JSON date does, so the sort uses it and an index can serve it.
 Missing and `null` values tie there, whereas sorting the JSON puts missing
 first. Date filters on such a column compare milliseconds.
 
-`createIndex` does not make `DATETIME(3)` columns yet. Its `date`, `datetime`
-and `timestamp` columns keep the day or the whole second (and `int` and
-`decimal` round), so sorting on them would tie documents the value can tell
-apart, and date filters on them compare whole seconds.
+A `date` column keeps the day and `int` and `decimal` round, so a sort never
+uses them: it would tie documents the value can tell apart.
+
+### Upgrading columns made by 2.0.4 and earlier
+
+Those versions made `datetime` and `timestamp` columns that hold whole seconds
+(`TIMESTAMP(3)` also rejects writes before 1970 or after January 2038).
+`DataSourceMysql.upgradeDateColumns(tableName?)` redefines them in one table, or
+in all of them, keeping their indexes, and returns how many it changed.
+
+Each table is copied, and takes reads but no writes while it is. Run it only
+once every process using the database, and any version you might roll back to,
+reads `DATETIME(3)` columns: earlier ones cut date filters to whole seconds,
+which then miss.

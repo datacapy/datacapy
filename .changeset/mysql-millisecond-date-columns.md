@@ -1,5 +1,5 @@
 ---
-'@datacapy/om': patch
+'@datacapy/om': minor
 ---
 
-MySQL: sort and filter on a `DATETIME(3)` generated column, to the millisecond, when a field has one, so an index can serve the sort. `createIndex` still makes whole-second columns.
+MySQL: date fields are sorted and filtered to the millisecond, and an index can serve a date sort. `datetime` and `timestamp` index hints now create `DATETIME(3)` columns, which also accept dates outside the `TIMESTAMP` range. Run `DataSourceMysql.upgradeDateColumns()` to redefine existing columns, but only once nothing using the database is on 2.0.4 or earlier.

@@ -375,6 +375,17 @@ export class MysqlSqlBuilder {
     return this.ddlBuilder.buildColumnExistsQuery()
   }
 
+  buildOldDateColumnsQuery(tableName?: string): string {
+    return this.ddlBuilder.buildOldDateColumnsQuery(tableName)
+  }
+
+  buildUpgradeDateColumnsQuery(
+    tableName: string,
+    columns: Array<{ columnName: string; field: string }>
+  ): string {
+    return this.ddlBuilder.buildUpgradeDateColumnsQuery(tableName, columns)
+  }
+
   buildColumnTypeQuery(): string {
     return this.ddlBuilder.buildColumnTypeQuery()
   }

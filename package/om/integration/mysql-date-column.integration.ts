@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, it } from 'node:test'
 import { DataSourceMysql } from '../dist/data-source/mysql'
 import { MysqlSqlBuilder } from '../dist/data-source/mysql/mysql-sql-builder'
 
-// How queries treat the two kinds of generated date column: the whole-second kind that createIndex
-// makes, and a millisecond DATETIME(3) kind, built here by hand.
+// Generated date columns: the millisecond kind createIndex makes, the whole-second kind that older
+// versions made (built here by hand), and the upgrade from one to the other.
 
 const DATABASE = 'datacapy_date_column_test'
 const TABLE = 'dated'
 
-const PRECISE_EXPRESSION = `CAST(REPLACE(TRIM(TRAILING 'Z' FROM
-  JSON_VALUE(jdoc, '$.createdAt')), 'T', ' ') AS DATETIME(3))`
+const WHOLE_SECOND_EXPRESSION = (field: string) =>
+  `STR_TO_DATE(LEFT(JSON_VALUE(jdoc, '$.${field}'), 19), '%Y-%m-%dT%H:%i:%s')`
 
 const at = (millis: string) => new Date(`2024-05-01T10:20:30.${millis}Z`)
 
@@ -46,22 +46,43 @@ for (const typeHint of ['datetime', 'timestamp'] as const) {
       await dataSource.close()
     })
 
-    const makePrecise = () =>
+    const wholeSecondType =
+      typeHint === 'datetime' ? 'DATETIME' : 'TIMESTAMP(3)'
+
+    // The column and index as an older version made them
+    const addOldColumn = (column: string, field: string, index: string) =>
       dataSource.execute(
-        `ALTER TABLE ${TABLE} MODIFY COLUMN gen_createdAt DATETIME(3)
-          GENERATED ALWAYS AS (${PRECISE_EXPRESSION}) STORED`
+        `ALTER TABLE ${TABLE} ADD COLUMN ${column} ${wholeSecondType}
+          GENERATED ALWAYS AS (${WHOLE_SECOND_EXPRESSION(field)}) STORED,
+          ADD INDEX ${index} (${column} DESC)`
       )
 
-    const setUp = async () => {
-      await dataSource.createIndex(
-        TABLE,
-        { createdAt: -1 },
-        { name: `idx_${typeHint}`, typeHint }
-      )
-      await dataSource.insertMany(
+    const insert = () =>
+      dataSource.insertMany(
         TABLE,
         DOCUMENTS.map((document) => ({ ...document }))
       )
+
+    const setUpOld = async () => {
+      await addOldColumn('gen_createdAt', 'createdAt', 'idx_created')
+      await insert()
+    }
+
+    const columns = async () => {
+      const [rows] = await dataSource.execute(
+        `SELECT COLUMN_NAME AS name, COLUMN_TYPE AS type FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '${TABLE}'
+          AND DATA_TYPE IN ('datetime', 'timestamp') ORDER BY 1`
+      )
+      return rows.map((row) => `${row.name} ${row.type}`)
+    }
+
+    const indexes = async () => {
+      const [rows] = await dataSource.execute(
+        `SELECT DISTINCT INDEX_NAME AS name FROM information_schema.STATISTICS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '${TABLE}' ORDER BY 1`
+      )
+      return rows.map((row) => row.name)
     }
 
     const ids = async (query: object, sort: object = { createdAt: 1 }) =>
@@ -100,7 +121,7 @@ for (const typeHint of ['datetime', 'timestamp'] as const) {
     const range = () => ids({ createdAt: { $gt: at('100'), $lte: at('500') } })
 
     it('keeps whole-second behaviour on a whole-second column', async () => {
-      await setUp()
+      await setUpOld()
 
       assert.deepEqual(await ids({}), ['a', 'b', 'c'])
       assert.deepEqual(await ids({}, { createdAt: -1 }), ['c', 'b', 'a'])
@@ -109,10 +130,15 @@ for (const typeHint of ['datetime', 'timestamp'] as const) {
       assert.match(await plan(), /Sort:/)
     })
 
-    it('uses milliseconds and the index on a millisecond column', async () => {
-      await setUp()
-      await makePrecise()
+    it('creates a millisecond column that uses the index', async () => {
+      await dataSource.createIndex(
+        TABLE,
+        { createdAt: -1 },
+        { name: 'idx_created', typeHint }
+      )
+      await insert()
 
+      assert.deepEqual(await columns(), ['gen_createdAt datetime(3)'])
       assert.deepEqual(await ids({}), ['a', 'b', 'c'])
       assert.deepEqual(await ids({}, { createdAt: -1 }), ['c', 'b', 'a'])
       assert.deepEqual(await range(), ['b'])
@@ -121,19 +147,50 @@ for (const typeHint of ['datetime', 'timestamp'] as const) {
       assert.doesNotMatch(await plan(), /Sort:/)
     })
 
-    it('sees a column rebuilt after it was first queried', async () => {
-      await setUp()
+    it('stores dates outside the TIMESTAMP range', async () => {
+      await dataSource.createIndex(TABLE, { createdAt: -1 }, { typeHint })
+
+      await dataSource.insertMany(TABLE, [
+        { _id: 'old', createdAt: new Date('1960-01-01T00:00:00Z') },
+        { _id: 'far', createdAt: new Date('2099-01-01T00:00:00Z') },
+      ])
+
+      assert.deepEqual(await ids({}), ['old', 'far'])
+    })
+
+    it('upgrades old columns, keeping their indexes', async () => {
+      await setUpOld()
+      await addOldColumn('gen_payment_dueAt', 'payment.dueAt', 'idx_due')
+      await dataSource.insertOne(TABLE, {
+        _id: 'd',
+        createdAt: new Date('1999-01-01T00:00:00Z'),
+        payment: { dueAt: at('250') },
+      })
+      // The old column has already been queried by this instance
       assert.deepEqual(await range(), [])
 
-      await makePrecise()
+      assert.equal(await dataSource.upgradeDateColumns(TABLE), 2)
 
+      assert.deepEqual(await columns(), [
+        'gen_createdAt datetime(3)',
+        'gen_payment_dueAt datetime(3)',
+      ])
+      assert.deepEqual(await indexes(), ['idx_created', 'idx_due', 'PRIMARY'])
       assert.deepEqual(await range(), ['b'])
+      assert.deepEqual(await ids({ 'payment.dueAt': at('250') }), ['d'])
       assert.doesNotMatch(await plan(), /Sort:/)
     })
 
+    it('upgrades every table, and does nothing the second time', async () => {
+      await setUpOld()
+
+      assert.equal(await dataSource.upgradeDateColumns(), 1)
+      assert.equal(await dataSource.upgradeDateColumns(), 0)
+    })
+
     it('treats a transaction lease the same way', async () => {
-      await setUp()
-      await makePrecise()
+      await dataSource.createIndex(TABLE, { createdAt: -1 }, { typeHint })
+      await insert()
 
       const lease = await dataSource.transactionStart()
       try {

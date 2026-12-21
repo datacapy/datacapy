@@ -331,7 +331,7 @@ describe('DataSourceMysql', () => {
         call[0].includes('ADD COLUMN `gen_subscriptionCode`')
       )
       expect(startedColumnCall).toBeDefined()
-      expect(startedColumnCall[0]).toContain('TIMESTAMP(3)')
+      expect(startedColumnCall[0]).toContain('DATETIME(3)')
       expect(codeColumnCall).toBeDefined()
       // subscriptionCode has no typeHint entry so defaults to VARCHAR
       expect(codeColumnCall[0]).not.toContain('TIMESTAMP')
@@ -352,7 +352,7 @@ describe('DataSourceMysql', () => {
         call[0].includes('ADD COLUMN `gen_status`')
       )
       expect(createdColumnCall).toBeDefined()
-      expect(createdColumnCall[0]).toContain('TIMESTAMP(3)')
+      expect(createdColumnCall[0]).toContain('DATETIME(3)')
       expect(statusColumnCall).toBeDefined()
       expect(statusColumnCall[0]).not.toContain('TIMESTAMP')
     })
