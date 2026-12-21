@@ -1,5 +1,15 @@
 # @datacapy/server
 
+## 2.0.4
+
+### Patch Changes
+
+- Updated dependencies [eb454ad]
+- Updated dependencies [dcbd54a]
+- Updated dependencies [0244916]
+- Updated dependencies [f84f143]
+  - @datacapy/om@2.1.0
+
 ## 2.0.3
 
 ### Patch Changes
