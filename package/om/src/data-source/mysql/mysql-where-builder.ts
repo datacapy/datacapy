@@ -184,7 +184,12 @@ export class MysqlWhereBuilder {
       // Handle field-level queries
       const sanitizedKey = sanitizeJsonPathKey(key)
 
-      if (typeof value === 'object' && value !== null) {
+      // A Date is an object with no entries: read as operators it would add no condition
+      if (
+        typeof value === 'object' &&
+        value !== null &&
+        !(value instanceof Date)
+      ) {
         // Object value means operators are specified
         for (const [operator, operand] of Object.entries(value)) {
           const handler = this.operatorRegistry.getSelectionHandler(operator)
