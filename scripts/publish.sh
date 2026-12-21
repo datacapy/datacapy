@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# cspell:ignore npmjs USERCONFIG
+# cspell:ignore npmjs USERCONFIG superproject
 
 # Publishes the @datacapy/* packages to npm.
 #
@@ -36,6 +36,25 @@ for arg in "$@"; do
       ;;
   esac
 done
+
+# In a submodule, pnpm install would build a second dependency tree inside the parent
+# workspace and break its build, so run from a throwaway clone of origin instead.
+if [[ -n "$(git rev-parse --show-superproject-working-tree)" ]]; then
+  if [[ -n "$(git status --porcelain)" ]]; then
+    echo "Working tree not clean. Commit or stash changes first." >&2
+    exit 1
+  fi
+  CLONE_DIR=$(mktemp -d)
+  trap 'rm -rf "$CLONE_DIR"' EXIT
+  echo "Submodule checkout: publishing from a temporary clone."
+  git clone --quiet --branch master "$(git remote get-url origin)" "$CLONE_DIR"
+  if [[ "$(git rev-parse HEAD)" != "$(git -C "$CLONE_DIR" rev-parse HEAD)" ]]; then
+    echo "HEAD differs from origin/master. Push or pull first." >&2
+    exit 1
+  fi
+  "$CLONE_DIR/scripts/publish.sh" "$@"
+  exit
+fi
 
 if [[ "$DRY_RUN" == false ]]; then
   if [[ -z "${NPM_TOKEN:-}" ]]; then
