@@ -23,6 +23,7 @@ export interface MysqlQueryOperationsDeps {
   query(sql: string, values?: any[]): Promise<any>
   tableExists(tableName: string): Promise<boolean>
   columnExists(tableName: string, columnName: string): Promise<boolean>
+  isPreciseDateColumn(tableName: string, columnName: string): Promise<boolean>
   createTable(tableName: string): Promise<void>
   sqlBuilder: MysqlSqlBuilder
 }
@@ -41,6 +42,10 @@ export class MysqlQueryOperations {
     const sqlBuilder = new MysqlSqlBuilder()
     sqlBuilder.setColumnExistsChecker(
       (table, column) => this.deps.columnExists(table, column),
+      tableName
+    )
+    sqlBuilder.setPreciseDateColumnChecker(
+      (table, column) => this.deps.isPreciseDateColumn(table, column),
       tableName
     )
     return sqlBuilder

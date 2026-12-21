@@ -66,6 +66,8 @@ export class DataSourceMysql
       tableExists: (tableName) => this.tableExists(tableName),
       columnExists: (tableName, columnName) =>
         this.columnExists(tableName, columnName),
+      isPreciseDateColumn: (tableName, columnName) =>
+        this.isPreciseDateColumn(tableName, columnName),
       createTable: (tableName) => this.createTable(tableName),
       sqlBuilder: new MysqlSqlBuilder(),
     })
@@ -284,6 +286,13 @@ export class DataSourceMysql
 
   async columnExists(tableName: string, columnName: string): Promise<boolean> {
     return this.schemaManager.columnExists(tableName, columnName)
+  }
+
+  async isPreciseDateColumn(
+    tableName: string,
+    columnName: string
+  ): Promise<boolean> {
+    return this.schemaManager.isPreciseDateColumn(tableName, columnName)
   }
 
   private async indexExists(

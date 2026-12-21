@@ -11,6 +11,13 @@ export function dateToMysqlString(date: Date): string {
 }
 
 /**
+ * As dateToMysqlString, keeping milliseconds, for columns that hold them
+ */
+export function dateToMysqlStringMillis(date: Date): string {
+  return date.toISOString().replace('T', ' ').replace('Z', '')
+}
+
+/**
  * Converts values to MySQL-compatible format (primarily dates)
  */
 export function convertValue(value: any): any {

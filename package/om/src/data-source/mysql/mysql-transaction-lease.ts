@@ -37,6 +37,8 @@ export class MysqlTransactionLease
       tableExists: (tableName) => parent.tableExists(tableName),
       columnExists: (tableName, columnName) =>
         parent.columnExists(tableName, columnName),
+      isPreciseDateColumn: (tableName, columnName) =>
+        parent.isPreciseDateColumn(tableName, columnName),
       createTable: (tableName) => parent.createTable(tableName),
       sqlBuilder: new MysqlSqlBuilder(),
     })

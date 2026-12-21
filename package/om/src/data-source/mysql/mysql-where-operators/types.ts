@@ -14,13 +14,13 @@ export interface OperatorResult {
  */
 export interface OperatorContext {
   /**
-   * Builds a type-aware condition using generated columns when available
+   * Builds a comparison, using a generated column when there is one
    */
-  buildTypeAwareCondition(
+  buildComparison(
     key: string,
     operator: string,
     operand: any
-  ): Promise<string>
+  ): Promise<OperatorResult>
 
   /**
    * Recursively builds WHERE clause for nested queries (used by logical operators)

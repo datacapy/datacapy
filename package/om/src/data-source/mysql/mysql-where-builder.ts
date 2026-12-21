@@ -6,12 +6,17 @@ import {
 } from './mysql-constants'
 import {
   convertValue,
+  dateToMysqlStringMillis,
   formatNestedColumnName,
   sanitizeIdentifier,
   sanitizeJsonPathKey,
   validateOperator,
 } from './mysql-sql-utils'
-import { OperatorRegistry, OperatorContext } from './mysql-where-operators'
+import {
+  OperatorRegistry,
+  OperatorContext,
+  OperatorResult,
+} from './mysql-where-operators'
 
 // Re-export for backward compatibility
 export { isSimpleLiteralPattern } from './mysql-where-operators'
@@ -25,10 +30,19 @@ export type ColumnExistsChecker = (
 ) => Promise<boolean>
 
 /**
+ * Whether a column is a date column that holds milliseconds
+ */
+export type PreciseDateColumnChecker = (
+  tableName: string,
+  columnName: string
+) => Promise<boolean>
+
+/**
  * WHERE clause builder for MySQL JSON document queries
  */
 export class MysqlWhereBuilder {
   private columnExistsChecker?: ColumnExistsChecker
+  private preciseDateColumnChecker?: PreciseDateColumnChecker
   private tableName?: string
   private operatorRegistry = new OperatorRegistry()
 
@@ -38,6 +52,10 @@ export class MysqlWhereBuilder {
   setColumnExistsChecker(checker: ColumnExistsChecker, tableName: string) {
     this.columnExistsChecker = checker
     this.tableName = tableName
+  }
+
+  setPreciseDateColumnChecker(checker: PreciseDateColumnChecker) {
+    this.preciseDateColumnChecker = checker
   }
 
   /**
@@ -85,9 +103,34 @@ export class MysqlWhereBuilder {
   }
 
   /**
-   * Builds a type-aware condition that uses generated columns when available
+   * Builds a comparison, using a generated column when there is one
    */
-  private async buildTypeAwareCondition(
+  private async buildComparison(
+    key: string,
+    operator: string,
+    operand: any
+  ): Promise<OperatorResult> {
+    // A date must be cut to what the column holds, or equality and range bounds miss
+    if (operand instanceof Date && this.preciseDateColumnChecker) {
+      const column = await this.getGeneratedColumnName(sanitizeJsonPathKey(key))
+      if (
+        column &&
+        (await this.preciseDateColumnChecker(this.tableName!, column))
+      ) {
+        return {
+          condition: `\`${sanitizeIdentifier(column)}\` ${validateOperator(operator)} ?`,
+          params: [dateToMysqlStringMillis(operand)],
+        }
+      }
+    }
+
+    return {
+      condition: await this.buildCondition(key, operator, operand),
+      params: [convertValue(operand)],
+    }
+  }
+
+  private async buildCondition(
     key: string,
     operator: string,
     operand: any
@@ -150,7 +193,7 @@ export class MysqlWhereBuilder {
    */
   private createContext(): OperatorContext {
     return {
-      buildTypeAwareCondition: this.buildTypeAwareCondition.bind(this),
+      buildComparison: this.buildComparison.bind(this),
       buildWhereClause: this.buildWhereClause.bind(this),
       getLowercaseGeneratedColumnName:
         this.getLowercaseGeneratedColumnName.bind(this),
@@ -230,8 +273,9 @@ export class MysqlWhereBuilder {
           )
           params.push(value)
         } else {
-          conditions.push(await this.buildTypeAwareCondition(key, '=', value))
-          params.push(convertValue(value))
+          const result = await this.buildComparison(key, '=', value)
+          conditions.push(result.condition)
+          params.push(...result.params)
         }
       }
     }

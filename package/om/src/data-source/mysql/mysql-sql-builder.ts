@@ -5,16 +5,24 @@ import {
   TypeHintValue,
 } from '../interface'
 
-import { JSON_DOCUMENT_COLUMN_NAME } from './mysql-constants'
+import {
+  JSON_DOCUMENT_COLUMN_NAME,
+  GENERATED_COLUMN_PREFIX,
+} from './mysql-constants'
 
 import {
   convertValue,
+  formatNestedColumnName,
   sanitizeIdentifier,
   sanitizeJsonPathKey,
   stripWhitespace,
 } from './mysql-sql-utils'
 
-import { MysqlWhereBuilder, ColumnExistsChecker } from './mysql-where-builder'
+import {
+  MysqlWhereBuilder,
+  ColumnExistsChecker,
+  PreciseDateColumnChecker,
+} from './mysql-where-builder'
 
 import { MysqlDdlBuilder } from './mysql-ddl-builder'
 
@@ -27,9 +35,20 @@ export class MysqlSqlBuilder {
   private whereBuilder = new MysqlWhereBuilder()
   private ddlBuilder = new MysqlDdlBuilder()
   private updateOperatorRegistry = new UpdateOperatorRegistry()
+  private preciseDateColumnChecker?: PreciseDateColumnChecker
+  private tableName?: string
 
   setColumnExistsChecker(checker: ColumnExistsChecker, tableName: string) {
     this.whereBuilder.setColumnExistsChecker(checker, tableName)
+  }
+
+  setPreciseDateColumnChecker(
+    checker: PreciseDateColumnChecker,
+    tableName: string
+  ) {
+    this.preciseDateColumnChecker = checker
+    this.tableName = tableName
+    this.whereBuilder.setPreciseDateColumnChecker(checker)
   }
 
   /**
@@ -37,13 +56,21 @@ export class MysqlSqlBuilder {
    * extraction `->>`, because MySQL compares JSON numbers numerically while the extracted text
    * would sort '60' before '9'.
    *
-   * A promoted field's generated column is deliberately not used. Its type can be narrower than the
-   * stored value: the `date`, `datetime` and `timestamp` hints keep only the day or the whole
-   * second, and `int` and `decimal` round. Sorting on it would tie documents created in the same
-   * second and lose their millisecond order. Ordering never used those columns' indexes either.
+   * A promoted field's generated column is only used when it is a millisecond DATETIME(3), which
+   * holds everything the JSON date does and lets an index serve the sort. Other columns can be
+   * narrower than the stored value: `date` keeps the day, `datetime` and `timestamp` columns made by
+   * createIndex keep the whole second, and `int` and `decimal` round.
    */
-  private buildSortExpression(field: string): string {
-    return `${JSON_DOCUMENT_COLUMN_NAME}->'$.${sanitizeJsonPathKey(field)}'`
+  private async buildSortExpression(field: string): Promise<string> {
+    const sanitizedField = sanitizeJsonPathKey(field)
+    const column = GENERATED_COLUMN_PREFIX + formatNestedColumnName(field)
+    if (
+      this.tableName &&
+      (await this.preciseDateColumnChecker?.(this.tableName, column))
+    ) {
+      return `\`${sanitizeIdentifier(column)}\``
+    }
+    return `${JSON_DOCUMENT_COLUMN_NAME}->'$.${sanitizedField}'`
   }
 
   async buildSelectQuery(
@@ -71,13 +98,13 @@ export class MysqlSqlBuilder {
 
     let orderByClause = ''
     if (options?.sort) {
-      const sortFields = Object.entries(options.sort)
-        .map(
-          ([field, order]) =>
-            `${this.buildSortExpression(field)} ${order === 1 ? 'ASC' : 'DESC'}`
+      const sortFields = await Promise.all(
+        Object.entries(options.sort).map(
+          async ([field, order]) =>
+            `${await this.buildSortExpression(field)} ${order === 1 ? 'ASC' : 'DESC'}`
         )
-        .join(', ')
-      orderByClause = `ORDER BY ${sortFields}`
+      )
+      orderByClause = `ORDER BY ${sortFields.join(', ')}`
     }
 
     let limitClause = ''
@@ -346,6 +373,10 @@ export class MysqlSqlBuilder {
 
   buildColumnExistsQuery(): string {
     return this.ddlBuilder.buildColumnExistsQuery()
+  }
+
+  buildColumnTypeQuery(): string {
+    return this.ddlBuilder.buildColumnTypeQuery()
   }
 
   buildIndexExistsQuery(): string {
