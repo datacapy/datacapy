@@ -1,5 +1,13 @@
 # @datacapy/schema
 
+## 2.2.1
+
+### Patch Changes
+
+- 15cf601: Replace a backtracking regular expression in number casting that
+  CodeQL flagged, and split `Schema` internals into separate processors.
+  Accepted inputs are unchanged.
+
 ## 2.2.0
 
 ### Minor Changes

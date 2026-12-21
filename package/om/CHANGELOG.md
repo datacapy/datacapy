@@ -1,5 +1,33 @@
 # @datacapy/om
 
+## 2.1.0
+
+### Minor Changes
+
+- 0244916: MySQL: date fields are sorted and filtered to the millisecond, and an
+  index can serve a date sort. `datetime` and `timestamp` index hints now create
+  `DATETIME(3)` columns, which also accept dates outside the `TIMESTAMP` range.
+  Run `DataSourceMysql.upgradeDateColumns()` to redefine existing columns, but
+  only once nothing using the database is on 2.0.4 or earlier.
+- f84f143: Breaking: every datasource now throws on a query that would silently
+  lose a condition, such as `{ email: {} }`, a bare `RegExp` value (use
+  `{ $regex: /x/ }`), `$options` without `$regex`, or an empty `$and`, `$or`,
+  `$nor` or `$not`. MySQL could previously apply such a find, update or delete
+  to every row. `{}` and no query still mean every row. See
+  `docs/query-surface.md`.
+
+### Patch Changes
+
+- eb454ad: Fix MongoDB transactions: every operation on a transaction lease
+  threw `collection.withSession is not a function`. The session is now passed in
+  each driver call's options.
+- dcbd54a: Fix MySQL queries that gave a `Date` as a field's value, such as
+  `{ createdAt: date }`: the condition was silently dropped, so the query,
+  update or delete applied to every row the other conditions matched. Use
+  `{ $eq: date }` on earlier versions.
+- Updated dependencies [15cf601]
+  - @datacapy/schema@2.2.1
+
 ## 2.0.4
 
 ### Patch Changes
