@@ -1,3 +1,4 @@
+// cspell:ignore IFNULL
 import { MysqlDdlBuilder } from './mysql-ddl-builder'
 import { stripWhitespace } from './mysql-sql-utils'
 
@@ -183,9 +184,9 @@ describe('MysqlDdlBuilder', () => {
       const stripped = stripWhitespace(result)
       expect(stripped).toContain('ALTER TABLE `logs`')
       expect(stripped).toContain('ADD COLUMN `gen_timestamp`')
-      expect(stripped).toContain('DATETIME GENERATED ALWAYS')
+      expect(stripped).toContain('DATETIME(3) GENERATED ALWAYS')
       expect(stripped).toContain(
-        "STR_TO_DATE(LEFT(JSON_VALUE(jdoc, '$.timestamp'), 19), '%Y-%m-%dT%H:%i:%s')"
+        "CAST(IFNULL(REGEXP_SUBSTR(JSON_VALUE(jdoc, '$.timestamp'), "
       )
       expect(stripped).toContain('STORED')
     })
@@ -202,9 +203,9 @@ describe('MysqlDdlBuilder', () => {
       const stripped = stripWhitespace(result)
       expect(stripped).toContain('ALTER TABLE `logs`')
       expect(stripped).toContain('ADD COLUMN `gen_created_at`')
-      expect(stripped).toContain('TIMESTAMP(3) GENERATED ALWAYS')
+      expect(stripped).toContain('DATETIME(3) GENERATED ALWAYS')
       expect(stripped).toContain(
-        "STR_TO_DATE(LEFT(JSON_VALUE(jdoc, '$.created_at'), 19), '%Y-%m-%dT%H:%i:%s')"
+        "CAST(IFNULL(REGEXP_SUBSTR(JSON_VALUE(jdoc, '$.created_at'), "
       )
       expect(stripped).toContain('STORED')
     })

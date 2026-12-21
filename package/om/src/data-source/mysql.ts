@@ -295,6 +295,16 @@ export class DataSourceMysql
     return this.schemaManager.isPreciseDateColumn(tableName, columnName)
   }
 
+  /**
+   * Redefines generated date columns made by older versions to hold milliseconds, in one table or
+   * in all of them, keeping their indexes. Returns how many it changed. Each table is copied, and
+   * takes no writes while it is. Only run it once nothing that cuts date filters to whole seconds
+   * still uses the database: that is, @datacapy/om 2.0.4 or earlier.
+   */
+  async upgradeDateColumns(tableName?: string): Promise<number> {
+    return this.schemaManager.upgradeDateColumns(tableName)
+  }
+
   private async indexExists(
     tableName: string,
     indexName: string

@@ -1,3 +1,4 @@
+// cspell:ignore IFNULL
 import { TypeHintValue } from '../interface'
 import {
   JSON_DOCUMENT_COLUMN_NAME,
@@ -12,6 +13,8 @@ import {
   left,
   strToDate,
 } from './mysql-sql-utils'
+
+const DATE_COLUMN_TYPE = 'DATETIME(3)'
 
 /**
  * DDL (Data Definition Language) operations for MySQL
@@ -101,6 +104,54 @@ export class MysqlDdlBuilder {
   }
 
   /**
+   * The value of a `datetime` or `timestamp` column: the ISO date to the millisecond. The pattern
+   * drops the zone, which CAST would otherwise apply. A value it does not match is cast as it is,
+   * so that junk still fails the write.
+   */
+  private dateTimeExpression(value: string): string {
+    const pattern =
+      '^[0-9]{4}-[0-9]{2}-[0-9]{2}' +
+      '([T ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,3})?)?)?'
+    return `CAST(IFNULL(REGEXP_SUBSTR(${value}, '${pattern}'), ${value}) AS ${DATE_COLUMN_TYPE})`
+  }
+
+  /**
+   * Builds query for the generated date columns that do not hold milliseconds
+   */
+  buildOldDateColumnsQuery(tableName?: string): string {
+    return stripWhitespace(`
+      SELECT TABLE_NAME as tableName, COLUMN_NAME as columnName,
+        GENERATION_EXPRESSION as expression
+      FROM information_schema.COLUMNS
+      WHERE
+        TABLE_SCHEMA = DATABASE()
+        AND GENERATION_EXPRESSION != ''
+        AND DATA_TYPE IN ('datetime', 'timestamp')
+        AND NOT (DATA_TYPE = 'datetime' AND DATETIME_PRECISION = 3)
+        ${tableName ? 'AND TABLE_NAME = ?' : ''}
+      ORDER BY TABLE_NAME, ORDINAL_POSITION
+    `)
+  }
+
+  /**
+   * Builds one ALTER TABLE that redefines date columns, keeping the indexes on them
+   */
+  buildUpgradeDateColumnsQuery(
+    tableName: string,
+    columns: Array<{ columnName: string; field: string }>
+  ): string {
+    const changes = columns.map(({ columnName, field }) => {
+      const value = jsonValue(JSON_DOCUMENT_COLUMN_NAME, `'$.${field}'`)
+      return `MODIFY COLUMN ${sanitizeIdentifier(columnName, true)}
+        ${DATE_COLUMN_TYPE} GENERATED ALWAYS
+        AS (${this.dateTimeExpression(value)}) STORED`
+    })
+    return stripWhitespace(
+      `ALTER TABLE ${sanitizeIdentifier(tableName, true)} ${changes.join(', ')}`
+    )
+  }
+
+  /**
    * Builds ADD COLUMN SQL for generated columns
    */
   buildCreateColumnQuery(
@@ -139,18 +190,9 @@ export class MysqlDdlBuilder {
         extractFunction = strToDate(left(jsonValueFunc, 10), '%Y-%m-%d')
         break
       case 'datetime':
-        columnType = 'DATETIME'
-        extractFunction = strToDate(
-          left(jsonValueFunc, 19),
-          '%Y-%m-%dT%H:%i:%s'
-        )
-        break
       case 'timestamp':
-        columnType = 'TIMESTAMP(3)'
-        extractFunction = strToDate(
-          left(jsonValueFunc, 19),
-          '%Y-%m-%dT%H:%i:%s'
-        )
+        columnType = DATE_COLUMN_TYPE
+        extractFunction = this.dateTimeExpression(jsonValueFunc)
         break
       case 'char':
         columnType = `CHAR(${size}) ${collation}`
