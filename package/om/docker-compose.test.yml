@@ -1,4 +1,4 @@
-# cspell:ignore tmpfs healthcheck mysqladmin
+# cspell:ignore tmpfs healthcheck mysqladmin Writable
 # Throwaway MySQL and MongoDB for the real-database suites (integration/*.integration.ts).
 # Started by scripts/test-integration.sh. Data lives in tmpfs, so nothing persists between runs.
 # Ports differ from the defaults so a local MySQL or MongoDB is left alone.
@@ -19,16 +19,28 @@ services:
       retries: 30
       start_period: 5s
   mongodb:
-    image: mongo:7
+    image: mongo:9.0
     container_name: datacapy-om-test-mongodb
+    # Transactions need a replica set. The port matches inside and outside the container, so the
+    # member address the server advertises is also the one the driver connects to.
+    command: ['--replSet', 'rs0', '--bind_ip_all', '--port', '27018']
     ports:
-      - '27018:27017'
+      - '27018:27018'
     tmpfs:
       - /data/db
     healthcheck:
+      # Initiates the set on first run, then passes once this node is primary.
       test:
-        ['CMD', 'mongosh', '--quiet', '--eval', 'db.runCommand({ ping: 1 })']
+        - CMD
+        - mongosh
+        - --port
+        - '27018'
+        - --quiet
+        - --eval
+        - "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{
+          _id: 0, host: '127.0.0.1:27018' }] }) };
+          quit(db.hello().isWritablePrimary ? 0 : 1)"
       interval: 2s
-      timeout: 3s
+      timeout: 5s
       retries: 30
       start_period: 5s

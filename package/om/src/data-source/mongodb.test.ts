@@ -21,9 +21,6 @@ function createMockCollection() {
     createIndex: jest.fn().mockResolvedValue(undefined),
     findOneAndUpdate: jest.fn().mockResolvedValue({ _id: 'invoice', seq: 3 }),
   }
-  // withSession returns the same collection instance (spy-able call args prove which
-  // session, if any, a given operation was scoped to)
-  collection.withSession = jest.fn().mockReturnValue(collection)
   return collection
 }
 
@@ -160,11 +157,9 @@ describe('DataSourceMongodb', () => {
       startSession.mockResolvedValueOnce(createMockSession())
 
       await dataSource.transactionStart()
-      collection.withSession.mockClear()
-
       await dataSource.find('things')
 
-      expect(collection.withSession).not.toHaveBeenCalled()
+      expect(collection.find.mock.calls[0][1]).not.toHaveProperty('session')
     })
 
     it('commit calls commitTransaction() + endSession() and clears the lease', async () => {
@@ -217,7 +212,7 @@ describe('DataSourceMongodb', () => {
       )
     })
 
-    it('a CRUD method invoked through the lease scopes the query to the lease session', async () => {
+    it('a CRUD method invoked through the lease passes the session to the driver', async () => {
       const { dataSource, startSession, collection } = buildDataSource()
       const session = createMockSession()
       startSession.mockResolvedValueOnce(session)
@@ -225,22 +220,25 @@ describe('DataSourceMongodb', () => {
       const lease = await dataSource.transactionStart()
       await lease.insertOne('things', { _id: 't1' })
 
-      expect(collection.withSession).toHaveBeenCalledWith(session)
+      expect(collection.insertOne).toHaveBeenCalledWith(
+        { _id: 't1' },
+        { session }
+      )
     })
 
-    it('the same CRUD method on the parent (no session) does not call withSession', async () => {
+    it('the same CRUD method on the parent sends no session key', async () => {
       const { dataSource, startSession, collection } = buildDataSource()
       startSession.mockResolvedValueOnce(createMockSession())
 
       await dataSource.transactionStart()
-      collection.withSession.mockClear()
-
       await dataSource.insertOne('things', { _id: 't1' })
 
-      expect(collection.withSession).not.toHaveBeenCalled()
+      expect(collection.insertOne.mock.calls[0][1]).not.toHaveProperty(
+        'session'
+      )
     })
 
-    it('incrementCounter invoked through the lease scopes the call to the lease session', async () => {
+    it('incrementCounter invoked through the lease passes the session to the driver', async () => {
       const { dataSource, startSession, collection } = buildDataSource()
       const session = createMockSession()
       startSession.mockResolvedValueOnce(session)
@@ -248,21 +246,26 @@ describe('DataSourceMongodb', () => {
       const lease = await dataSource.transactionStart()
       const result = await lease.incrementCounter('counters', 'invoice')
 
-      expect(collection.withSession).toHaveBeenCalledWith(session)
+      expect(collection.findOneAndUpdate.mock.calls[0][2]).toHaveProperty(
+        'session',
+        session
+      )
       expect(result).toBe(3)
     })
 
-    it('a DDL method invoked through the lease does not call withSession - DDL always escapes the transaction', async () => {
+    it('a DDL method invoked through the lease sends no session - DDL always escapes the transaction', async () => {
       const { dataSource, startSession, collection } = buildDataSource()
       startSession.mockResolvedValueOnce(createMockSession())
 
       const lease = await dataSource.transactionStart()
-      collection.withSession.mockClear()
-
       await lease.drop('things')
       await lease.createIndex('things', { name: 1 })
 
-      expect(collection.withSession).not.toHaveBeenCalled()
+      expect(collection.drop).toHaveBeenCalledWith()
+      expect(collection.createIndex).toHaveBeenCalledWith(
+        { name: 1 },
+        undefined
+      )
     })
 
     // Each method's own arguments, with the options slot present where the lease forwards it

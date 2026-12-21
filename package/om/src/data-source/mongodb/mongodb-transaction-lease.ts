@@ -18,7 +18,7 @@ import type { DataSourceMongodb } from '../mongodb'
 
 // Exclusive lease over a single ClientSession with its own open transaction, issued by
 // DataSourceMongodb.transactionStart(). Every CRUD method issued through a lease threads its
-// session into the parent's corresponding method via getCollection(..., session); concurrent
+// session into the parent's corresponding method, which passes it to the driver call; concurrent
 // callers on the same DataSourceMongodb instance never see each other's transaction state.
 // DDL (drop/createIndex/dropIndex/dropIndexes) is delegated straight back to the parent,
 // unscoped - see the "DDL never participates in a transaction" rule shared with
