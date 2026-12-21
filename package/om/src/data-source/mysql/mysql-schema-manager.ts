@@ -23,6 +23,7 @@ export interface MysqlSchemaManagerDeps {
 // Table, column and index existence checks (with their caches) and the DDL that creates them
 export class MysqlSchemaManager {
   private columnExistsCache: Map<string, boolean> = new Map()
+  private preciseDateColumnCache: Map<string, boolean> = new Map()
   private indexExistsCache: Map<string, boolean> = new Map()
   private tableExistsCache: Map<string, boolean> = new Map()
 
@@ -42,6 +43,28 @@ export class MysqlSchemaManager {
     const exists = rows[0].count > 0
     if (exists) this.columnExistsCache.set(cacheKey, exists)
     return exists
+  }
+
+  async isPreciseDateColumn(
+    tableName: string,
+    columnName: string
+  ): Promise<boolean> {
+    const cacheKey = `${tableName}.${columnName}`
+    const cached = this.preciseDateColumnCache.get(cacheKey)
+    if (cached !== undefined) return cached
+
+    const query = this.deps.sqlBuilder.buildColumnTypeQuery()
+    const [rows] = await this.deps.query(query, [tableName, columnName])
+    if (!rows[0]) return false
+
+    const { dataType, datetimePrecision } = rows[0]
+    const precise = dataType === 'datetime' && datetimePrecision === 3
+    // A whole-second date column can be rebuilt while this process runs, so that answer is asked
+    // for again. Nothing else turns into a millisecond column.
+    if (precise || (dataType !== 'datetime' && dataType !== 'timestamp')) {
+      this.preciseDateColumnCache.set(cacheKey, precise)
+    }
+    return precise
   }
 
   async indexExists(tableName: string, indexName: string): Promise<boolean> {

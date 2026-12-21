@@ -186,8 +186,14 @@ repo.find({
 
 A `sort` orders by the JSON value of the field, so numbers sort numerically,
 strings by their bytes and ISO dates chronologically, down to the millisecond.
-It does not use a promoted field's column: the column's type can be narrower
-than the stored value (`date` keeps the day, `datetime` and `timestamp` the
-whole second, `int` and `decimal` round), and sorting on it would tie documents
-the value can tell apart. A sort therefore reads the JSON and is not served by
-an index.
+Such a sort reads the JSON and is not served by an index.
+
+The exception is a promoted field whose column is `DATETIME(3)`: it holds
+everything the JSON date does, so the sort uses it and an index can serve it.
+Missing and `null` values tie there, whereas sorting the JSON puts missing
+first. Date filters on such a column compare milliseconds.
+
+`createIndex` does not make `DATETIME(3)` columns yet. Its `date`, `datetime`
+and `timestamp` columns keep the day or the whole second (and `int` and
+`decimal` round), so sorting on them would tie documents the value can tell
+apart, and date filters on them compare whole seconds.

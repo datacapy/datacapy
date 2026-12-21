@@ -34,18 +34,7 @@ export class ComparisonOperatorHandler implements OperatorHandler {
       return this.handleBooleanComparison(operator, sanitizedKey, operand)
     }
 
-    // Standard comparison using type-aware condition
-    const sqlOperator = this.sqlOperatorMap[operator]
-    const condition = await context.buildTypeAwareCondition(
-      key,
-      sqlOperator,
-      operand
-    )
-
-    return {
-      condition,
-      params: [context.convertValue(operand)],
-    }
+    return context.buildComparison(key, this.sqlOperatorMap[operator], operand)
   }
 
   private handleNullComparison(

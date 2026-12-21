@@ -61,6 +61,20 @@ export class MysqlDdlBuilder {
   }
 
   /**
+   * Builds query to get the type of a column
+   */
+  buildColumnTypeQuery(): string {
+    return stripWhitespace(`
+      SELECT DATA_TYPE as dataType, DATETIME_PRECISION as datetimePrecision
+      FROM information_schema.COLUMNS
+      WHERE
+        TABLE_NAME = ?
+        AND COLUMN_NAME = ?
+        AND TABLE_SCHEMA = DATABASE()
+    `)
+  }
+
+  /**
    * Builds query to check if an index exists
    */
   buildIndexExistsQuery(): string {
