@@ -1,5 +1,6 @@
 // cspell:ignore myprop
 // cspell:ignore Conn
+import { BAD_QUERIES, QUERY_CALLS } from '../test-utils/badQueries'
 import { DataSourceMysql } from './mysql'
 import type { BulkWriteOp } from './interface'
 import {
@@ -522,7 +523,10 @@ describe('DataSourceMysql', () => {
       })
 
       it('leaves a RegExp filter value out', async () => {
-        const doc = await insertedDocFor({ key: 'a', title: /x/ })
+        const doc = await insertedDocFor({
+          key: 'a',
+          title: { $regex: /x/ },
+        })
         expect(doc).not.toHaveProperty('title')
         expect(doc.key).toBe('a')
       })
@@ -1546,6 +1550,41 @@ describe('DataSourceMysql', () => {
       expect(result.ids).toEqual([GENERATED_ID, 'kept', GENERATED_ID])
       expect(result.ids).toEqual(documents.map((d) => d._id))
       expect(new Set(Object.values(result.ids)).size).toBe(3)
+    })
+  })
+})
+
+describe('DataSourceMysql query checks', () => {
+  describe.each(QUERY_CALLS)('%s', (_method, call) => {
+    it.each(BAD_QUERIES)('rejects %s', async (_name, query) => {
+      const run = jest.fn().mockResolvedValue([[], []])
+      const connection = {
+        query: run,
+        beginTransaction: jest.fn(),
+        commit: jest.fn(),
+        rollback: jest.fn(),
+        release: jest.fn(),
+      }
+      ;(mysqlCreatePool as jest.Mock).mockReturnValue({
+        query: run,
+        getConnection: jest.fn().mockResolvedValue(connection),
+      })
+      const dataSource = new DataSourceMysql({
+        host: 'localhost',
+        user: 'test',
+        password: 'test',
+        database: 'testdb',
+      })
+      jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
+
+      await expect(call(dataSource, query)).rejects.toThrow('Invalid query')
+      const lease = await dataSource.transactionStart()
+      await expect(call(lease, query)).rejects.toThrow('Invalid query')
+
+      // Column lookups may run, but no statement on the table itself
+      for (const [sql] of run.mock.calls) {
+        expect(sql).not.toMatch(/^(SELECT `|SELECT COUNT|UPDATE|DELETE|INSERT)/)
+      }
     })
   })
 })

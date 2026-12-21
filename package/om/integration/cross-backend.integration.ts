@@ -226,6 +226,19 @@ for (const backend of BACKENDS) {
       assert.deepEqual(await skus({}), ['A1', 'D4'])
     })
 
+    it('rejects a query that would lose a condition, and removes nothing', async () => {
+      const lossy = [{ sku: {} }, { sku: /A/ }, { $and: [] }]
+      for (const query of lossy) {
+        await assert.rejects(repo.deleteMany(query), /Invalid query/)
+        await assert.rejects(repo.find(query), /Invalid query/)
+        await assert.rejects(
+          modelManager.getDataSource('db').deleteMany('xb_product', query),
+          /Invalid query/
+        )
+      }
+      assert.equal((await repo.find({})).length, PRODUCTS.length)
+    })
+
     it('round-trips nested values and dates', async () => {
       const gizmo = await repo.findOne({ sku: 'E5' })
       assert.deepEqual(Array.from(gizmo?.tags ?? []), [])

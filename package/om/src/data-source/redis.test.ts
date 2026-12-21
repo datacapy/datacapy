@@ -1,4 +1,5 @@
 // cspell:ignore myprop
+import { BAD_QUERIES, QUERY_CALLS } from '../test-utils/badQueries'
 import { DataSourceRedis } from 'data-source/redis'
 
 jest.mock('ioredis')
@@ -1144,17 +1145,6 @@ describe('DataSourceRedis', () => {
       expect(docs[0].n).toBe(2)
     })
 
-    it('leaves a RegExp filter value out of the inserted document', async () => {
-      await ds.upsertOne(
-        'album',
-        { _id: 'rx1', key: 'a', name: /x/ },
-        { $set: { n: 1 } }
-      )
-      const doc = JSON.parse(store.data.get('album:doc:rx1'))
-      expect(doc).not.toHaveProperty('name')
-      expect(doc.key).toBe('a')
-    })
-
     it('leaves an operator object out of the inserted document', async () => {
       await ds.upsertOne(
         'album',
@@ -1856,6 +1846,27 @@ describe('DataSourceRedis', () => {
         { name: 'Octahedron' },
         { name: 'The Bedlam in Goliath' },
       ])
+    })
+  })
+})
+
+describe('DataSourceRedis query checks', () => {
+  beforeEach(() => {
+    if (!store) store = new FakeRedisStore()
+    else store.reset()
+  })
+
+  describe.each(QUERY_CALLS)('%s', (_method, call) => {
+    it.each(BAD_QUERIES)('rejects %s', async (_name, query) => {
+      const ds = await buildConnectedDataSource()
+      await seed(ds, 'users', [{ _id: '1', name: 'a' }])
+      const before = new Map(store.data)
+
+      await expect(call(ds, query)).rejects.toThrow('Invalid query')
+      const lease = await ds.transactionStart()
+      await expect(call(lease, query)).rejects.toThrow('Invalid query')
+
+      expect(store.data).toEqual(before)
     })
   })
 })

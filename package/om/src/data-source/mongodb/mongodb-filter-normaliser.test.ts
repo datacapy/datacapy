@@ -30,9 +30,8 @@ describe('MongodbFilterNormaliser', () => {
     expect(result.name.$regex).toBe(pattern)
   })
 
-  it('leaves a RegExp used directly as a field value alone', () => {
-    const pattern = /^a/
-    expect(normaliser.normalise({ name: pattern }).name).toBe(pattern)
+  it('rejects a RegExp used directly as a field value', () => {
+    expect(() => normaliser.normalise({ name: /^a/ })).toThrow('Invalid query')
   })
 
   it('reaches $regex inside $and, $or, $nor and $not', () => {

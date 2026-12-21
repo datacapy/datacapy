@@ -1,3 +1,4 @@
+import { BAD_QUERIES, QUERY_CALLS } from '../test-utils/badQueries'
 import DataSourceMongodb from 'data-source/mongodb'
 
 function createMockSession() {
@@ -326,6 +327,28 @@ describe('DataSourceMongodb', () => {
       await expect(lease.transactionStart()).rejects.toThrow(
         'This datasource instance is already a transaction lease - nested transactions are not supported'
       )
+    })
+  })
+})
+
+describe('DataSourceMongodb query checks', () => {
+  describe.each(QUERY_CALLS)('%s', (_method, call) => {
+    it.each(BAD_QUERIES)('rejects %s', async (_name, query) => {
+      const { dataSource, collection, startSession } = buildDataSource()
+      startSession.mockReturnValue(createMockSession())
+      const getCollection = (dataSource as any).db.collection
+
+      await expect((async () => call(dataSource, query))()).rejects.toThrow(
+        'Invalid query'
+      )
+      const lease = await dataSource.transactionStart()
+      await expect((async () => call(lease, query))()).rejects.toThrow(
+        'Invalid query'
+      )
+
+      // The mock collection has no query methods beyond find, so nothing else could have run
+      expect(collection.find).not.toHaveBeenCalled()
+      expect(getCollection).toHaveBeenCalled()
     })
   })
 })

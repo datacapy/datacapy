@@ -17,6 +17,7 @@ import {
   OperatorContext,
   OperatorResult,
 } from './mysql-where-operators'
+import { QueryValidator } from '../query-validator'
 
 // Re-export for backward compatibility
 export { isSimpleLiteralPattern } from './mysql-where-operators'
@@ -45,6 +46,7 @@ export class MysqlWhereBuilder {
   private preciseDateColumnChecker?: PreciseDateColumnChecker
   private tableName?: string
   private operatorRegistry = new OperatorRegistry()
+  private queryValidator = new QueryValidator()
 
   /**
    * Sets up the column existence checker for generated column optimization
@@ -210,6 +212,8 @@ export class MysqlWhereBuilder {
     clause: string
     params: any[]
   }> {
+    this.queryValidator.assertValid(query)
+
     const conditions: string[] = []
     const params: any[] = []
     const context = this.createContext()

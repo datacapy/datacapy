@@ -16,6 +16,7 @@ import { RedisQueryMatcher } from './redis/redis-query-matcher'
 import { RedisUpdateApplier } from './redis/redis-update-applier'
 import { RedisTransactionLease } from './redis/redis-transaction-lease'
 import { UpsertFilter } from './upsert-filter'
+import { QueryValidator } from './query-validator'
 
 export interface DataSourceRedisConfig {
   url?: string
@@ -53,6 +54,7 @@ export class DataSourceRedis implements DataSourceInterface {
   // transactionStart(). Mirrors DataSourceMysql.activeLeaseCount - see mysql.ts.
   private activeLeaseCount = 0
   private readonly matcher = new RedisQueryMatcher()
+  private readonly queryValidator = new QueryValidator()
   private readonly updateApplier = new RedisUpdateApplier(this.matcher)
 
   constructor(config: DataSourceRedisConfig) {
@@ -116,6 +118,8 @@ export class DataSourceRedis implements DataSourceInterface {
     collectionName: string,
     query?: QuerySelection
   ): Promise<Record<string, any>[]> {
+    this.queryValidator.assertValid(query)
+
     const targetIds = this.matcher.extractIdFilter(query)
 
     // When id tracking is disabled, full-collection scans are not supported

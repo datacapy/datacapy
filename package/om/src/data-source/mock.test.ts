@@ -1,3 +1,4 @@
+import { BAD_QUERIES, QUERY_CALLS } from '../test-utils/badQueries'
 import DataSourceMock from 'data-source/mock'
 
 const data = {
@@ -148,6 +149,16 @@ describe('Data Source', () => {
         ).toBe(1)
         expect(await datasource.incrementCounter('counters', 'invoice')).toBe(2)
       })
+    })
+  })
+})
+
+describe('DataSourceMock query checks', () => {
+  describe.each(QUERY_CALLS)('%s', (_method, call) => {
+    it.each(BAD_QUERIES)('rejects %s', async (_name, query) => {
+      const dataSource = new DataSourceMock(data)
+      await expect(call(dataSource, query)).rejects.toThrow('Invalid query')
+      expect(dataSource.dataUpdate).toEqual([])
     })
   })
 })
