@@ -86,9 +86,12 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<Type[]> {
     query = query ? query : {}
     options = options ? options : {}
-    const collection = this.getCollection(collectionName, session)
+    const collection = this.getCollection(collectionName)
     return collection
-      .find(this.filters.normalise(query), this._findOptionsNormalize(options))
+      .find(
+        this.filters.normalise(query),
+        this.sessionOptions(this._findOptionsNormalize(options), session)
+      )
       .toArray()
   }
 
@@ -100,10 +103,10 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<Type> {
     query = query ? query : {}
     options = options ? options : {}
-    const collection = this.getCollection(collectionName, session)
+    const collection = this.getCollection(collectionName)
     return collection.findOne(
       this.filters.normalise(query),
-      this._findOptionsNormalize(options)
+      this.sessionOptions(this._findOptionsNormalize(options), session)
     )
   }
 
@@ -115,10 +118,10 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<number> {
     query = query ? query : {}
     options = options ? options : {}
-    const collection = this.getCollection(collectionName, session)
+    const collection = this.getCollection(collectionName)
     return collection.countDocuments(
       this.filters.normalise(query),
-      this._findOptionsNormalize(options)
+      this.sessionOptions(this._findOptionsNormalize(options), session)
     )
   }
 
@@ -129,7 +132,7 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<Array<{ _id: any; count: number }>> {
     query = query ? query : {}
-    let collection = this.getCollection(collectionName, session)
+    let collection = this.getCollection(collectionName)
 
     /*
     var groupFields = ['width', 'height'];
@@ -159,7 +162,9 @@ export class DataSourceMongodb implements DataSourceInterface {
     })
     pipeline.push({ $project: { count: 1 } })
 
-    return await collection.aggregate(pipeline).toArray()
+    return await collection
+      .aggregate(pipeline, this.sessionOptions({}, session))
+      .toArray()
   }
 
   async findGroup<Type>(
@@ -169,7 +174,7 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<Type[]> {
     query = query ? query : {}
-    var collection = this.getCollection(collectionName, session)
+    var collection = this.getCollection(collectionName)
 
     /*
     var groupFields = ['userId'];
@@ -202,7 +207,9 @@ export class DataSourceMongodb implements DataSourceInterface {
       $replaceRoot: { newRoot: '$data' },
     })
 
-    return await collection.aggregate(pipeline).toArray()
+    return await collection
+      .aggregate(pipeline, this.sessionOptions({}, session))
+      .toArray()
   }
 
   async insertMany<Type>(
@@ -212,8 +219,11 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<QueryPersistResultInsertMany> {
     options = options ? options : {}
-    var collection = this.getCollection(collectionName, session)
-    var response = await collection.insertMany(objects, options)
+    var collection = this.getCollection(collectionName)
+    var response = await collection.insertMany(
+      objects,
+      this.sessionOptions(options, session)
+    )
     return {
       count: response.insertedCount,
       ids: response.insertedIds,
@@ -227,8 +237,11 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<QueryPersistResultInsertOne> {
     options = options ? options : {}
-    var collection = this.getCollection(collectionName, session)
-    var response = await collection.insertOne(object, options)
+    var collection = this.getCollection(collectionName)
+    var response = await collection.insertOne(
+      object,
+      this.sessionOptions(options, session)
+    )
     return {
       count: response.insertedCount,
       id: response.insertedId,
@@ -243,11 +256,11 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<QueryPersistResult> {
     options = options ? options : {}
-    var collection = this.getCollection(collectionName, session)
+    var collection = this.getCollection(collectionName)
     var response = await collection.updateMany(
       this.filters.normalise(querySelect),
       queryUpdate,
-      options
+      this.sessionOptions(options, session)
     )
     return { count: response.modifiedCount + response.upsertedCount }
   }
@@ -260,11 +273,11 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<QueryPersistResult> {
     options = options ? options : {}
-    var collection = this.getCollection(collectionName, session)
+    var collection = this.getCollection(collectionName)
     var response = await collection.updateOne(
       this.filters.normalise(querySelect),
       queryUpdate,
-      options
+      this.sessionOptions(options, session)
     )
     return { count: response.modifiedCount + response.upsertedCount }
   }
@@ -277,14 +290,11 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<QueryPersistResultUpsert> {
     options = options ? options : {}
-    const collection = this.getCollection(collectionName, session)
+    const collection = this.getCollection(collectionName)
     const response = await collection.updateMany(
       this.filters.normalise(filter),
       update,
-      {
-        ...options,
-        upsert: true,
-      }
+      this.sessionOptions({ ...options, upsert: true }, session)
     )
     return {
       count: response.modifiedCount + response.upsertedCount,
@@ -301,14 +311,11 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<QueryPersistResultUpsert> {
     options = options ? options : {}
-    const collection = this.getCollection(collectionName, session)
+    const collection = this.getCollection(collectionName)
     const response = await collection.updateOne(
       this.filters.normalise(filter),
       update,
-      {
-        ...options,
-        upsert: true,
-      }
+      this.sessionOptions({ ...options, upsert: true }, session)
     )
     return {
       count: response.modifiedCount + response.upsertedCount,
@@ -323,8 +330,11 @@ export class DataSourceMongodb implements DataSourceInterface {
     _options?: any,
     session?: ClientSession
   ): Promise<QueryPersistResult> {
-    var collection = this.getCollection(collectionName, session)
-    var response = await collection.deleteMany(this.filters.normalise(query))
+    var collection = this.getCollection(collectionName)
+    var response = await collection.deleteMany(
+      this.filters.normalise(query),
+      this.sessionOptions({}, session)
+    )
     return { count: response.deletedCount }
   }
 
@@ -334,8 +344,11 @@ export class DataSourceMongodb implements DataSourceInterface {
     _options?: any,
     session?: ClientSession
   ): Promise<QueryPersistResult> {
-    var collection = this.getCollection(collectionName, session)
-    var response = await collection.deleteOne(this.filters.normalise(query))
+    var collection = this.getCollection(collectionName)
+    var response = await collection.deleteOne(
+      this.filters.normalise(query),
+      this.sessionOptions({}, session)
+    )
     return { count: response.deletedCount }
   }
 
@@ -346,11 +359,14 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<number> {
     options = options ? options : {}
-    const collection = this.getCollection(collectionName, session)
+    const collection = this.getCollection(collectionName)
     const result = await collection.findOneAndUpdate(
       { _id: counterName },
       { $inc: { seq: 1 } },
-      { ...options, upsert: true, returnDocument: 'after' }
+      this.sessionOptions(
+        { ...options, upsert: true, returnDocument: 'after' },
+        session
+      )
     )
     // Driver v6 returns the document directly by default; the `.value` fallback guards against
     // an `includeResultMetadata: true` caller-supplied option wrapping the response in
@@ -365,7 +381,7 @@ export class DataSourceMongodb implements DataSourceInterface {
     session?: ClientSession
   ): Promise<QueryPersistResultBulk> {
     options = options ? options : {}
-    const collection = this.getCollection(collectionName, session)
+    const collection = this.getCollection(collectionName)
     const driverOps = ops.map((op) => {
       if ('insertOne' in op) {
         return { insertOne: { document: op.insertOne.document } }
@@ -397,10 +413,10 @@ export class DataSourceMongodb implements DataSourceInterface {
     })
     // ordered: true is forced (not left to caller override) to keep semantics uniform with the
     // other DataSourceInterface implementations, none of which expose an unordered mode
-    const response = await collection.bulkWrite(driverOps, {
-      ...options,
-      ordered: true,
-    })
+    const response = await collection.bulkWrite(
+      driverOps,
+      this.sessionOptions({ ...options, ordered: true }, session)
+    )
     return {
       insertedCount: response.insertedCount,
       matchedCount: response.matchedCount,
@@ -457,9 +473,17 @@ export class DataSourceMongodb implements DataSourceInterface {
     return options
   }
 
-  private getCollection(collectionName: string, session?: ClientSession) {
-    const collection = this.db.collection(collectionName)
-    return session ? collection.withSession(session) : collection
+  private getCollection(collectionName: string) {
+    return this.db.collection(collectionName)
+  }
+
+  // The driver joins an operation to a transaction through its `session` option. The key is only
+  // added when there is a session, so calls outside a transaction send what the caller passed.
+  private sessionOptions<Options extends object>(
+    options: Options,
+    session?: ClientSession
+  ): Options & { session?: ClientSession } {
+    return session ? { ...options, session } : options
   }
 
   // Every concurrent caller gets its own dedicated MongodbTransactionLease bound to its own

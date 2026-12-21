@@ -94,6 +94,9 @@ and `RedisTransactionLease` binds a dedicated pipeline. Across all three, DDL
 (`drop`/`createIndex`/`dropIndex`/`dropIndexes`) always delegates straight back
 to the parent, unscoped: DDL never participates in a transaction.
 
+MongoDB transactions need a replica set (a single node is enough): on a
+standalone `mongod` the first operation in a lease fails.
+
 `transaction()` retries the whole of `fn` in a new transaction when MySQL
 reports a deadlock (errno 1213) or lock wait timeout (1205): 3 attempts by
 default, randomised backoff, each retry logged at warn. Tune with
