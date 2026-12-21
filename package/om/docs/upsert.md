@@ -67,9 +67,9 @@ When no matching document is found, the insert document is assembled as:
 
 Equality fields from the filter (e.g. `{ currency: 'EUR' }`) are included so the
 new document matches the filter. Strings, numbers, booleans, `null`, arrays and
-`Date` values are kept. Operator objects (e.g. `{ amount: { $gt: 10 } }`),
-nested plain objects and `RegExp` patterns are skipped, as are logical operators
-(`$or`, `$and`) and any conditions inside them.
+`Date` values are kept. Operator objects (e.g. `{ amount: { $gt: 10 } }` or
+`{ name: { $regex: /x/ } }`) and nested plain objects are skipped, as are
+logical operators (`$or`, `$and`) and any conditions inside them.
 
 A dotted key (`'meta.kind'`) in the filter, `$set` or `$setOnInsert` expands
 into a nested document, as the matchers and the update path read it, so a re-run

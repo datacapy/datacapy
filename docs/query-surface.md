@@ -25,6 +25,22 @@ text `^a.b`, so untrusted input can never inject regex syntax. Add `$options: 'i
 case-insensitive match. Pass a `RegExp` to opt in to a real pattern: `{ name: { $regex: /^a.b/ } }`.
 MySQL and MongoDB behave the same.
 
+## Rejected queries
+
+A query that would silently lose a condition throws `Invalid query at "<path>"` on every datasource,
+so a read, update or delete can never widen to every row. The error names the field path, never the
+value. `{}` and no query still mean every row.
+
+| Rejected                                                    | Write instead            |
+| ----------------------------------------------------------- | ------------------------ |
+| `{ f: {} }`, `{ f: new Map() }`, other objects with no keys | omit the condition       |
+| `{ f: /x/ }`                                                | `{ f: { $regex: /x/ } }` |
+| `{ f: { $options: 'i' } }` without `$regex`                 | add `$regex`             |
+| `{ f: { $not: {} } }`, `{ $not: {} }`                       | omit the condition       |
+| `$and`, `$or`, `$nor` empty, or with an empty member        | omit the key             |
+
+A filter built from a list or from user input must leave the key out when there is nothing to add.
+
 ## Sorting
 
 `sort` takes the same shape everywhere and orders numbers numerically and strings by their bytes. ISO

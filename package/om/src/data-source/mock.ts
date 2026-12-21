@@ -12,6 +12,7 @@ import {
   BulkWriteOp,
   QueryPersistResultBulk,
 } from './interface'
+import { QueryValidator } from './query-validator'
 import clone = require('clone')
 
 type IdValue = number | string
@@ -25,6 +26,7 @@ export class DataSourceMock implements DataSourceInterface {
   dataUpdate: any[]
   queryCount: number
   private counters: Map<string, number> = new Map()
+  private readonly queryValidator = new QueryValidator()
 
   constructor(data) {
     this.data = data
@@ -105,8 +107,9 @@ export class DataSourceMock implements DataSourceInterface {
   async groupCount(
     _collectionName: string,
     _groupFields: string[],
-    _query?: QuerySelection
+    query?: QuerySelection
   ): Promise<Array<{ _id: any; count: number }>> {
+    this.queryValidator.assertValid(query)
     return [{ _id: { name: 'Tom' }, count: 10 }]
   }
 
@@ -115,6 +118,7 @@ export class DataSourceMock implements DataSourceInterface {
     query?: QuerySelection,
     options?: QuerySelectionOptions
   ) {
+    this.queryValidator.assertValid(query)
     options = options ? options : {}
     var data = this.data[collectionName]
     var result: Document[] = []
@@ -221,10 +225,11 @@ export class DataSourceMock implements DataSourceInterface {
 
   async updateMany(
     _collectionName: string,
-    _querySelect: QuerySelection,
+    querySelect: QuerySelection,
     queryUpdate: QueryUpdate,
     _options?: any
   ): Promise<QueryPersistResult> {
+    this.queryValidator.assertValid(querySelect)
     this.queryCount++
     this.dataUpdate = this.dataUpdate.concat(queryUpdate)
     return {
@@ -234,10 +239,11 @@ export class DataSourceMock implements DataSourceInterface {
 
   async updateOne(
     _collectionName: string,
-    _querySelect: QuerySelection,
+    querySelect: QuerySelection,
     queryUpdate: QueryUpdate,
     _options: any
   ): Promise<QueryPersistResult> {
+    this.queryValidator.assertValid(querySelect)
     this.queryCount++
     this.dataUpdate = this.dataUpdate.concat(queryUpdate)
     return {
@@ -247,10 +253,11 @@ export class DataSourceMock implements DataSourceInterface {
 
   async upsertMany(
     _collectionName: string,
-    _querySelect: QuerySelection,
+    querySelect: QuerySelection,
     queryUpdate: QueryUpdate,
     _options?: any
   ): Promise<QueryPersistResultUpsert> {
+    this.queryValidator.assertValid(querySelect)
     this.queryCount++
     this.dataUpdate = this.dataUpdate.concat(queryUpdate)
     return { count: 10, upsertedCount: 0 }
@@ -258,10 +265,11 @@ export class DataSourceMock implements DataSourceInterface {
 
   async upsertOne(
     _collectionName: string,
-    _querySelect: QuerySelection,
+    querySelect: QuerySelection,
     queryUpdate: QueryUpdate,
     _options?: any
   ): Promise<QueryPersistResultUpsert> {
+    this.queryValidator.assertValid(querySelect)
     this.queryCount++
     this.dataUpdate = this.dataUpdate.concat(queryUpdate)
     return { count: 1, upsertedCount: 0 }
@@ -282,9 +290,9 @@ export class DataSourceMock implements DataSourceInterface {
   async deleteMany(
     // @ts-ignore - 'collectionName' is declared but its value is never read
     collectionName: string,
-    // @ts-ignore - 'query' is declared but its value is never ß
     query: QuerySelection
   ): Promise<QueryPersistResult> {
+    this.queryValidator.assertValid(query)
     this.queryCount++
     return {
       count: 10,
@@ -293,8 +301,9 @@ export class DataSourceMock implements DataSourceInterface {
 
   async deleteOne(
     _collectionName: string,
-    _query: QuerySelection
+    query: QuerySelection
   ): Promise<QueryPersistResult> {
+    this.queryValidator.assertValid(query)
     this.queryCount++
     return {
       count: 1,

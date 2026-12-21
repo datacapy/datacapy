@@ -1,4 +1,5 @@
 import { QuerySelection } from '../interface'
+import { QueryValidator } from '../query-validator'
 
 /**
  * Makes a filter mean the same on MongoDB as on every other datasource before it reaches the
@@ -14,9 +15,12 @@ import { QuerySelection } from '../interface'
  * The input is never mutated.
  */
 export class MongodbFilterNormaliser {
+  private queryValidator = new QueryValidator()
+
   normalise(filter: QuerySelection): QuerySelection
   normalise(filter?: QuerySelection): QuerySelection | undefined
   normalise(filter?: QuerySelection): QuerySelection | undefined {
+    this.queryValidator.assertValid(filter)
     return filter === undefined ? undefined : this.walk(filter)
   }
 
