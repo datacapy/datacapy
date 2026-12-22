@@ -1,5 +1,5 @@
 // Compile-time tests for the tag types, checked by `tsc -p tsconfig.types.json`.
-import type { tags as t } from './index'
+import type { tagsSchema as t } from './index'
 
 // plain values stay assignable to tagged types
 const trimmed: string & t.Trim = 'hello'

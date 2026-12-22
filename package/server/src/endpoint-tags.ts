@@ -3,7 +3,7 @@
 // Each tag is an optional phantom property with a unique `$dc:` key, so a plain
 // value stays assignable (`const id: string & Param = 'x'` compiles) and tags
 // combine with `&`.
-import type { tags as schemaTags } from '@datacapy/om'
+import type { tagsSchema } from '@datacapy/om'
 
 /** Read from the URL path (`src: 'param'`). The name must appear as `:name` in the route. */
 export type Param = { readonly '$dc:param'?: true }
@@ -28,4 +28,4 @@ export type AclConditions = { readonly '$dc:aclConditions'?: true }
 
 /** Value used when the request omits the field (`defaultValue`). Same tag as the schema package. */
 export type Default<V extends string | number | boolean | null> =
-  schemaTags.Default<V>
+  tagsSchema.Default<V>

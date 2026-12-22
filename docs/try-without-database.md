@@ -32,7 +32,7 @@ export class Order extends SchemaConstructor<Order> {
 ```ts
 // Customer.ts
 import { SchemaConstructor } from '@datacapy/om'
-import type { tags as t } from '@datacapy/om'
+import type { tagsSchema as t } from '@datacapy/om'
 
 import type { Order } from './Order'
 

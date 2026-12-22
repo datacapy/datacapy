@@ -1,4 +1,4 @@
-import type { tags as t } from '@datacapy/schema'
+import type { tagsSchema as t } from '@datacapy/schema'
 
 export interface NoteEntry {
   label: string

@@ -23,7 +23,7 @@ Describe each endpoint with JSDoc route tags on the service method and type-only
 
 ## Choices inside the decision
 
-- **Namespace `tagsEndpoint`**, not `tags`: `@datacapy/server` already re-exports the schema package's `tags`.
+- **Namespace `tagsEndpoint`**, beside the schema package's `tagsSchema`, which `@datacapy/server` re-exports. Each package also has a flat `/tags` subpath.
 - **`@acl` is required on every `@route`.** Every service starts with a deny-all rule, so access is always stated per route; `public` is role `all`.
 - **No `@endpoint` tag.** The endpoint key is the method name. The key only feeds `disable` and `groups`, which nothing in veysur uses; a key that differed from the method name was never needed.
 - **Errors:** `@error` covers only classes outside the server's default `ServerError*` map.

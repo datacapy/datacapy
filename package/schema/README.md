@@ -151,7 +151,7 @@ rules, and the generated file ends with an `AssertSchema` check that fails the
 build if the schema and the interface disagree.
 
 ```ts
-import type { tags as t } from '@datacapy/schema'
+import type { tagsSchema as t } from '@datacapy/schema'
 
 /** @schema section */
 export interface SectionData {

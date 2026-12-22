@@ -1,7 +1,7 @@
 // Compile-time tests for SpecFor / AssertSpec, checked by `tsc -p tsconfig.types.json`.
 import { SchemaBuilder as sb } from '../builder'
 import type { AssertSpec, SpecFor, Untag } from './spec-for'
-import type { tags as t } from './index'
+import type { tagsSchema as t } from './index'
 
 type Equal<A, B> =
   (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2

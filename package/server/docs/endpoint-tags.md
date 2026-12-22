@@ -16,8 +16,9 @@ async batchSave(args: {
 }): Promise<boolean>
 ```
 
-The namespace is `tagsEndpoint`, not `tags`, because `@datacapy/server` already
-re-exports the schema package's `tags`.
+`@datacapy/server` also re-exports the schema package's `tagsSchema`, hence the
+two names. The endpoint tags are also flat exports of `@datacapy/server/tags`:
+`import type { Param } from '@datacapy/server/tags'`.
 
 | Tag                           | Endpoint `data` entry                        |
 | ----------------------------- | -------------------------------------------- |

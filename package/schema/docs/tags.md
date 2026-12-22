@@ -6,7 +6,7 @@ nothing exists at runtime and nothing is added to the bundle. A generator
 matching `sb.schema(...)` module.
 
 ```ts
-import type { tags as t } from '@datacapy/schema'
+import type { tagsSchema as t } from '@datacapy/schema'
 
 /** @schema note */
 export interface NoteData {
@@ -18,6 +18,10 @@ export interface NoteData {
 
 Each tag is an optional phantom property, so plain data stays assignable:
 `const s: string & t.Trim = 'x'` compiles.
+
+The tags are also flat exports of the `@datacapy/schema/tags` subpath:
+`import type { Trim } from '@datacapy/schema/tags'`. `@datacapy/om` and
+`@datacapy/server` re-export the `tagsSchema` namespace.
 
 ## Tags
 
