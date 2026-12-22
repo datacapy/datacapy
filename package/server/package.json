@@ -56,7 +56,7 @@
     "bcryptjs": "^3.0.3",
     "body-parser": "^2.4.0",
     "merge": "^2.1.1",
-    "mongodb": "^7.10.0",
+    "mongodb": "^7.10.1",
     "proxy-addr": "^2.0.7",
     "qs": "^6.17.2"
   },
@@ -99,6 +99,10 @@
       "types": "./dist/adaptor/hono/index.d.ts",
       "default": "./dist/adaptor/hono/index.js"
     },
+    "./tags": {
+      "types": "./dist/endpoint-tags.d.ts",
+      "default": "./dist/endpoint-tags.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -108,6 +112,9 @@
       ],
       "hono": [
         "dist/adaptor/hono/index.d.ts"
+      ],
+      "tags": [
+        "dist/endpoint-tags.d.ts"
       ]
     }
   }

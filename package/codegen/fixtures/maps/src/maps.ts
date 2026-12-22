@@ -1,4 +1,4 @@
-import type { tags as t } from '@datacapy/schema'
+import type { tagsSchema as t } from '@datacapy/schema'
 
 /** @schema l10n construct=L10n */
 export interface L10nData {

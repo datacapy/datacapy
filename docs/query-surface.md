@@ -45,7 +45,8 @@ A filter built from a list or from user input must leave the key out when there 
 
 `sort` takes the same shape everywhere and orders numbers numerically and strings by their bytes. ISO
 dates order chronologically, to the millisecond. On MySQL a sort reads the JSON value of the field and is
-not served by an index. See [Datasources](datasources.md#mysql).
+not served by an index, unless the field has a millisecond date column, as an indexed date does. See
+[MySQL Indexes](../package/om/docs/mysql-indexes.md).
 
 ## Not portable
 
