@@ -22,6 +22,22 @@ repositories and services.
 - **Query Optimisation** - Automatic query optimisation for efficient database
   operations
 
+## What it is for
+
+- **One API over several databases.** Write your services once and choose MySQL
+  or MongoDB in config. The same queries return the same documents on both.
+- **The right database for each kind of data.** Keep each kind of document in
+  the backend that suits it, and query across them as one: a MySQL repo can
+  relate to a MongoDB repo and populate it in one call.
+- **Moving between document and relational stores.** Copy a collection from one
+  backend to the other through the same repository API, in either direction,
+  with ids and dates carried across.
+- **Starting small.** Begin on one database, test against the in-memory
+  datasource, and change database later without touching your services.
+
+Each of these has a worked example in [Use cases](../../docs/use-cases.md), and
+each is exercised by tests that run against real MySQL and MongoDB.
+
 ## Quick Start
 
 ### Define a Schema

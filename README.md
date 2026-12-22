@@ -98,18 +98,15 @@ The full working version, with every file, the generate step and the server to r
 
 ## What it is for
 
-- **One API over several databases.** Write your services once and choose MySQL or MongoDB in config.
-  The same queries return the same documents on both.
-- **The right database for each kind of data.** Keep each kind of document in the backend that suits
-  it, and query across them as one: a MySQL repo can relate to a MongoDB repo and populate it in one
-  call.
-- **Moving between document and relational stores.** Copy a collection from one backend to the other
-  through the same repository API, in either direction, with ids and dates carried across.
-- **Starting small.** Begin on one database, test against the in-memory datasource, and change
-  database later without touching your services.
-
-Each of these has a worked example in [Use cases](docs/use-cases.md), and each is exercised by tests
-that run against real MySQL and MongoDB.
+- **A REST API for your data.** Expose services as endpoints with validation and access control,
+  without writing routes or request checks by hand ([server](package/server/README.md),
+  [codegen](package/codegen/README.md)).
+- **One set of rules in the browser and on the server.** Share a schema, so a form and the API that
+  receives it cast and validate the same way ([schema](package/schema/README.md)).
+- **Keeping storage out of your code.** Run on MySQL or MongoDB, mix them, move data between them, or
+  test with no database ([om](package/om/README.md), [use cases](docs/use-cases.md)).
+- **Changing a live database.** Apply versioned patches
+  ([migrate](package/migrate/README.md)).
 
 ## Install
 
