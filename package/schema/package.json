@@ -48,5 +48,27 @@
   ],
   "publishConfig": {
     "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./tags": {
+      "types": "./dist/tags/public.d.ts",
+      "default": "./dist/tags/public.js"
+    },
+    "./dist/*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "tags": [
+        "dist/tags/public.d.ts"
+      ]
+    }
   }
 }
