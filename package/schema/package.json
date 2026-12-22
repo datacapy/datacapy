@@ -33,7 +33,7 @@
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "jest": "^30.5.2",
     "prettier": "^3.10.2",
     "ts-jest": "^29.4.15",
@@ -48,5 +48,27 @@
   ],
   "publishConfig": {
     "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./tags": {
+      "types": "./dist/tags/public.d.ts",
+      "default": "./dist/tags/public.js"
+    },
+    "./dist/*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "tags": [
+        "dist/tags/public.d.ts"
+      ]
+    }
   }
 }

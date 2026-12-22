@@ -1,8 +1,11 @@
 // Compile-time tests for the endpoint tag types, checked by `tsc --noEmit`.
 import type { tagsEndpoint as e } from './index'
+import type { Param } from './endpoint-tags'
 
 // plain values stay assignable to tagged types
 const surveyId: string & e.Param = 'abc'
+// the `./tags` subpath exports the same tags flat
+const viaSubpath: string & Param = surveyId
 const projectId: string & e.Header<'X-Project-Id'> = 'p1'
 const changes: { id: string }[] & e.Body = [{ id: 'a' }]
 const page: number & e.Query & e.Default<1> = 3
@@ -35,6 +38,7 @@ type NoName = e.Header
 
 export {
   surveyId,
+  viaSubpath,
   projectId,
   changes,
   page,
