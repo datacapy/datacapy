@@ -31,7 +31,7 @@ datasource.
 ```ts
 // Note.ts
 import { SchemaConstructor } from '@datacapy/schema'
-import type { tags as t } from '@datacapy/schema'
+import type { tagsSchema as t } from '@datacapy/schema'
 
 /** @schema note */
 export class Note extends SchemaConstructor<Note> {

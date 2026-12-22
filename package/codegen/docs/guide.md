@@ -19,7 +19,7 @@ pnpm add -D @datacapy/codegen
 Mark it with `@schema <name>`. The name is the schema name passed to `sb.schema(...)`.
 
 ```ts
-import type { tags as t } from '@datacapy/schema'
+import type { tagsSchema as t } from '@datacapy/schema'
 
 /** @schema note */
 export interface NoteData {

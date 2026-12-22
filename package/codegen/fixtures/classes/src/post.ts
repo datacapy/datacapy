@@ -1,4 +1,4 @@
-import type { tags as t } from '@datacapy/schema'
+import type { tagsSchema as t } from '@datacapy/schema'
 
 class Audited {
   createdBy?: string
