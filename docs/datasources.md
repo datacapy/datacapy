@@ -9,6 +9,27 @@
 The schema is enforced by the application on every datasource: DataCapy casts and validates before it
 writes. "Document" does not mean "no schema".
 
+## Choosing between MySQL and MongoDB
+
+Both run the same repository code. These are tendencies seen when benchmarking the two through
+DataCapy, so measure with your own documents and indexes before deciding.
+
+| Workload                                             | Tended to be faster |
+| ---------------------------------------------------- | ------------------- |
+| Single-document updates, concurrent reads and writes | MySQL               |
+| Transactions                                         | MySQL               |
+| Bulk inserts and index builds                        | MongoDB             |
+| Grouped counts, deep `skip` on large collections     | MongoDB             |
+| Reads by `_id`, sorted and limited lists, counts     | About the same      |
+
+Beyond speed:
+
+- **Transaction retries.** `repo.transaction()` re-runs your function after a MySQL deadlock or lock
+  wait timeout. It does not retry MongoDB's `TransientTransactionError`, so handle that yourself.
+- **Indexing.** On MySQL, indexing a field adds a stored generated column, which costs writes and
+  storage and alters an existing table. See [MySQL](#mysql).
+- **Setup.** MongoDB transactions need a replica set, even with a single node.
+
 ## MySQL
 
 Each repository is a table with a generated `_id` primary key and the document in a `JSON` column.
@@ -40,11 +61,13 @@ Details and type hints for dates and numbers: [MySQL Indexes](../package/om/docs
 The same repository code runs on each datasource, so what differs is worth knowing before you move
 data.
 
-- **`_id`.** MongoDB gives a new document an ObjectId. MySQL gives it a 15-character
-  [`@datacapy/id`](../package/id/README.md). Either way a document you insert has an `_id` afterwards,
-  and the insert result reports it. An `_id` you supply is kept.
+- **`_id`.** You can use [`@datacapy/id`](../package/id/README.md) ids on both. When the schema
+  declares `_id` as a string, `insertOne` fills a missing one with a 15-character id on any
+  datasource. Without that, MongoDB gives the document an ObjectId and MySQL still gives it a
+  `@datacapy/id`. Either way the insert result reports it, and an `_id` you supply is kept.
 - **Types come from the schema.** MySQL keeps a document as JSON, so a `Date` is stored as an ISO
   string. Declare the field as a date in the schema and it is cast back to a `Date` on read, the same
   as on MongoDB. Without a schema, MySQL returns the string.
-- **ObjectIds do not fit a MySQL `_id`.** Re-encode them with `bsonIdToUniqueId` as you copy. See
+- **ObjectIds do not fit a MySQL `_id`.** The column holds up to 17 ASCII characters, and an
+  ObjectId is 24. Re-encode them with `bsonIdToUniqueId` as you copy. See
   [Use cases](use-cases.md#move-data-between-backends).
