@@ -1,4 +1,5 @@
 import { JSON_DOCUMENT_COLUMN_NAME } from '../mysql-constants'
+import type { MysqlJsonPath } from '../mysql-json-path'
 import { validateJsonType } from '../mysql-sql-utils'
 import { OperatorHandler, OperatorContext, OperatorResult } from './types'
 
@@ -14,21 +15,21 @@ export class ExistenceOperatorHandler implements OperatorHandler {
     operand: any,
     context: OperatorContext
   ): Promise<OperatorResult> {
-    const sanitizedKey = context.sanitizeKey(key)
+    const path = context.jsonPath(key)
 
     if (operator === '$exists') {
-      return this.handleExists(sanitizedKey, operand)
+      return this.handleExists(path, operand)
     }
 
-    return this.handleType(sanitizedKey, operand)
+    return this.handleType(path, operand)
   }
 
-  private handleExists(sanitizedKey: string, operand: any): OperatorResult {
+  private handleExists(path: MysqlJsonPath, operand: any): OperatorResult {
     if (typeof operand !== 'boolean') {
       throw new Error('Operand for $exists must be a boolean')
     }
 
-    const containsPath = `JSON_CONTAINS_PATH(${JSON_DOCUMENT_COLUMN_NAME}, 'one', '$.${sanitizedKey}')`
+    const containsPath = `JSON_CONTAINS_PATH(${JSON_DOCUMENT_COLUMN_NAME}, 'one', ${path.sql})`
 
     return {
       condition: operand ? containsPath : `NOT ${containsPath}`,
@@ -36,7 +37,7 @@ export class ExistenceOperatorHandler implements OperatorHandler {
     }
   }
 
-  private handleType(sanitizedKey: string, operand: any): OperatorResult {
+  private handleType(path: MysqlJsonPath, operand: any): OperatorResult {
     if (typeof operand !== 'string') {
       throw new Error('Operand for $type must be a string')
     }
@@ -59,7 +60,7 @@ export class ExistenceOperatorHandler implements OperatorHandler {
     const sanitizedType = validateJsonType(mysqlType)
 
     return {
-      condition: `JSON_TYPE(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizedKey}')) = '${sanitizedType}'`,
+      condition: `JSON_TYPE(${path.extract()}) = '${sanitizedType}'`,
       params: [],
     }
   }

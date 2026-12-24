@@ -1,4 +1,3 @@
-import { JSON_DOCUMENT_COLUMN_NAME } from '../mysql-constants'
 import { OperatorHandler, OperatorContext, OperatorResult } from './types'
 
 /**
@@ -17,8 +16,7 @@ export class ArrayOperatorHandler implements OperatorHandler {
       throw new Error(`Operand for ${operator} must be an array`)
     }
 
-    const sanitizedKey = context.sanitizeKey(key)
-    const jsonPathExpression = `${context.jsonColumnName}->>'$.${sanitizedKey}'`
+    const path = context.jsonPath(key)
 
     // Handle null values in the array
     const nullCount = operand.filter((v) => v === null).length
@@ -29,7 +27,7 @@ export class ArrayOperatorHandler implements OperatorHandler {
 
     if (nonNullValues.length > 0) {
       const placeholders = nonNullValues.map(() => '?').join(', ')
-      conditionParts.push(`${jsonPathExpression} IN (${placeholders})`)
+      conditionParts.push(`${path.text()} IN (${placeholders})`)
       nonNullValues.forEach((value) => {
         params.push(context.convertValue(value))
       })
@@ -37,9 +35,7 @@ export class ArrayOperatorHandler implements OperatorHandler {
 
     if (nullCount > 0) {
       // Use JSON_TYPE to check for NULL because ->> returns string "null" not SQL NULL
-      conditionParts.push(
-        `JSON_TYPE(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizedKey}')) = 'NULL'`
-      )
+      conditionParts.push(`JSON_TYPE(${path.extract()}) = 'NULL'`)
     }
 
     // An empty operand array matches nothing for $in, and everything for $nin

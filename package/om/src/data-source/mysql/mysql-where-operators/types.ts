@@ -1,4 +1,5 @@
 import { QuerySelection } from '../../interface'
+import type { MysqlJsonPath } from '../mysql-json-path'
 
 /**
  * Result from an operator handler
@@ -35,9 +36,9 @@ export interface OperatorContext {
   readonly jsonColumnName: string
 
   /**
-   * Sanitizes a JSON path key for safe SQL inclusion
+   * The SQL for a field path, rejecting any unsafe key
    */
-  sanitizeKey(key: string): string
+  jsonPath(key: string): MysqlJsonPath
 
   /**
    * Converts value to MySQL-compatible format

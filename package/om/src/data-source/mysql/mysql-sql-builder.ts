@@ -10,6 +10,8 @@ import {
   GENERATED_COLUMN_PREFIX,
 } from './mysql-constants'
 
+import { MysqlJsonPath } from './mysql-json-path'
+
 import {
   convertValue,
   formatNestedColumnName,
@@ -62,7 +64,7 @@ export class MysqlSqlBuilder {
    * createIndex keep the whole second, and `int` and `decimal` round.
    */
   private async buildSortExpression(field: string): Promise<string> {
-    const sanitizedField = sanitizeJsonPathKey(field)
+    const path = new MysqlJsonPath(field)
     const column = GENERATED_COLUMN_PREFIX + formatNestedColumnName(field)
     if (
       this.tableName &&
@@ -70,7 +72,7 @@ export class MysqlSqlBuilder {
     ) {
       return `\`${sanitizeIdentifier(column)}\``
     }
-    return `${JSON_DOCUMENT_COLUMN_NAME}->'$.${sanitizedField}'`
+    return path.json()
   }
 
   async buildSelectQuery(

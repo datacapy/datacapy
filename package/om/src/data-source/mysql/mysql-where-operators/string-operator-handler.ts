@@ -32,8 +32,7 @@ export class StringOperatorHandler implements OperatorHandler {
       return null
     }
 
-    const sanitizedKey = context.sanitizeKey(key)
-    const jsonPathExpression = `${context.jsonColumnName}->>'$.${sanitizedKey}'`
+    const jsonPathExpression = context.jsonPath(key).text()
 
     if (operator === '$like') {
       const value = String(context.convertValue(operand))

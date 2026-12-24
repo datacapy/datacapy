@@ -999,6 +999,19 @@ describe('DataSourceRedis', () => {
       expect(doc.meta.count).toBe(5)
     })
 
+    it('treats a digit segment as an array index', async () => {
+      await ds.insertOne('things', { _id: 'a1', items: [{ qty: 1 }, {}] })
+      await ds.updateOne(
+        'things',
+        { _id: 'a1' },
+        { $set: { 'items.1.qty': 7 }, $inc: { 'items.0.qty': 2 } }
+      )
+      await ds.updateOne('things', { _id: 'a1' }, { $unset: { 'items.0': '' } })
+      const doc = JSON.parse(store.data.get('things:doc:a1'))
+      expect(doc.items).toEqual([null, { qty: 7 }])
+      expect(await ds.find('things', { 'items.1.qty': 7 })).toHaveLength(1)
+    })
+
     it('$unset removes a field', async () => {
       await ds.updateOne('album', { _id: '3' }, { $unset: { popular: '' } })
       const doc = JSON.parse(store.data.get('album:doc:3'))
