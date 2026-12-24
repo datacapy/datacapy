@@ -1,4 +1,4 @@
-import { JSON_DOCUMENT_COLUMN_NAME } from '../mysql-constants'
+import type { MysqlJsonPath } from '../mysql-json-path'
 import { OperatorHandler, OperatorContext, OperatorResult } from './types'
 
 /**
@@ -22,16 +22,16 @@ export class ComparisonOperatorHandler implements OperatorHandler {
     operand: any,
     context: OperatorContext
   ): Promise<OperatorResult> {
-    const sanitizedKey = context.sanitizeKey(key)
+    const path = context.jsonPath(key)
 
     // Handle null values specially for $eq and $ne
     if (operand === null) {
-      return this.handleNullComparison(operator, sanitizedKey)
+      return this.handleNullComparison(operator, path)
     }
 
     // Handle boolean values specially for $eq and $ne
     if (typeof operand === 'boolean') {
-      return this.handleBooleanComparison(operator, sanitizedKey, operand)
+      return this.handleBooleanComparison(operator, path, operand)
     }
 
     return context.buildComparison(key, this.sqlOperatorMap[operator], operand)
@@ -39,10 +39,10 @@ export class ComparisonOperatorHandler implements OperatorHandler {
 
   private handleNullComparison(
     operator: string,
-    sanitizedKey: string
+    path: MysqlJsonPath
   ): OperatorResult {
     // Use JSON_TYPE to check for NULL because ->> returns string "null" not SQL NULL
-    const jsonTypeCheck = `JSON_TYPE(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizedKey}'))`
+    const jsonTypeCheck = `JSON_TYPE(${path.extract()})`
 
     if (operator === '$eq') {
       return { condition: `${jsonTypeCheck} = 'NULL'`, params: [] }
@@ -55,11 +55,11 @@ export class ComparisonOperatorHandler implements OperatorHandler {
 
   private handleBooleanComparison(
     operator: string,
-    sanitizedKey: string,
+    path: MysqlJsonPath,
     operand: boolean
   ): OperatorResult {
     // Handle boolean values - use JSON_EXTRACT to compare as JSON boolean
-    const jsonExtract = `JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizedKey}')`
+    const jsonExtract = path.extract()
     const sqlOperator = operator === '$eq' ? '=' : '!='
 
     return {

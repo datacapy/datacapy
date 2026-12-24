@@ -1,5 +1,6 @@
 import { JSON_DOCUMENT_COLUMN_NAME } from '../mysql-constants'
-import { sanitizeJsonPathKey, stripWhitespace } from '../mysql-sql-utils'
+import { MysqlJsonPath } from '../mysql-json-path'
+import { stripWhitespace } from '../mysql-sql-utils'
 import { UpdateOperatorHandler, UpdateOperatorResult } from './types'
 
 /**
@@ -15,35 +16,19 @@ export class SetOperatorHandler implements UpdateOperatorHandler {
     }
 
     for (const [field, fieldValue] of Object.entries(value as object)) {
+      const path = new MysqlJsonPath(field)
+      let placeholder = '?'
       if (typeof fieldValue === 'object' && fieldValue !== null) {
-        // Handle array of primitives
-        clauses.push(
-          stripWhitespace(`
-            ${JSON_DOCUMENT_COLUMN_NAME} =
-              JSON_SET(${JSON_DOCUMENT_COLUMN_NAME},
-              '$.${sanitizeJsonPathKey(field)}',
-              CAST(? AS JSON))
-          `)
-        )
+        placeholder = 'CAST(? AS JSON)'
         params.push(JSON.stringify(fieldValue))
       } else if (fieldValue === null) {
-        // Handle null values - inject NULL directly to avoid string conversion
-        clauses.push(
-          stripWhitespace(`
-            ${JSON_DOCUMENT_COLUMN_NAME} =
-              JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizeJsonPathKey(field)}', NULL)
-          `)
-        )
+        // Inject NULL directly to avoid string conversion
+        placeholder = 'NULL'
       } else {
-        // Handle primitive values
-        clauses.push(
-          stripWhitespace(`
-            ${JSON_DOCUMENT_COLUMN_NAME} =
-              JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizeJsonPathKey(field)}', ?)
-          `)
-        )
         params.push(fieldValue)
       }
+      const write = `JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${path.sql}, ${placeholder})`
+      clauses.push(`${JSON_DOCUMENT_COLUMN_NAME} = ${path.guardWrite(write)}`)
     }
 
     return { clauses, params }

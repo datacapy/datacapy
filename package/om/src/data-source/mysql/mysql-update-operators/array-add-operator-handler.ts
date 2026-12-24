@@ -1,5 +1,6 @@
 import { JSON_DOCUMENT_COLUMN_NAME } from '../mysql-constants'
-import { sanitizeJsonPathKey, stripWhitespace } from '../mysql-sql-utils'
+import { MysqlJsonPath } from '../mysql-json-path'
+import { stripWhitespace } from '../mysql-sql-utils'
 import { UpdateOperatorHandler, UpdateOperatorResult } from './types'
 
 /**
@@ -10,19 +11,15 @@ export class ArrayAddOperatorHandler implements UpdateOperatorHandler {
     const clauses: string[] = []
     const params: any[] = []
     for (const [field, fieldValue] of Object.entries(value as object)) {
-      const path = `'$.${sanitizeJsonPathKey(field)}'`
-      const currentArray = `COALESCE(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, ${path}), JSON_ARRAY())`
+      const path = new MysqlJsonPath(field)
+      const currentArray = `COALESCE(${path.extract()}, JSON_ARRAY())`
       const items = this.toItems(fieldValue)
       const expr =
         operator === '$push'
           ? this.push(currentArray, items, params)
           : this.addToSet(currentArray, items, params)
-      clauses.push(
-        stripWhitespace(`
-          ${JSON_DOCUMENT_COLUMN_NAME} =
-            JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${path}, ${expr})
-        `)
-      )
+      const write = `JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${path.sql}, ${expr})`
+      clauses.push(`${JSON_DOCUMENT_COLUMN_NAME} = ${path.guardWrite(write)}`)
     }
     return { clauses, params }
   }

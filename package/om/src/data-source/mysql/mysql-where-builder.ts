@@ -4,6 +4,7 @@ import {
   GENERATED_COLUMN_PREFIX,
   GENERATED_COLUMN_LOWERCASE_SUFFIX,
 } from './mysql-constants'
+import { MysqlJsonPath } from './mysql-json-path'
 import {
   convertValue,
   dateToMysqlStringMillis,
@@ -142,7 +143,7 @@ export class MysqlWhereBuilder {
     const sanitizedOperator = validateOperator(operator)
 
     const isDateOperand = operand instanceof Date
-    const jsonPathExpression = `${JSON_DOCUMENT_COLUMN_NAME}->>'$.${sanitizedKey}'`
+    const path = new MysqlJsonPath(key)
 
     if (isDateOperand) {
       // Check if a generated column exists for this field
@@ -158,10 +159,8 @@ export class MysqlWhereBuilder {
         // MySQL's CAST(... AS DATETIME) cannot parse ISO 8601 format, so use STR_TO_DATE
         // with the first 19 characters (dropping milliseconds and Z suffix).
         const castExpression =
-          `STR_TO_DATE(LEFT(JSON_UNQUOTE(JSON_EXTRACT(` +
-          `${JSON_DOCUMENT_COLUMN_NAME}, ` +
-          `'$.${sanitizedKey}'` +
-          `)), 19), '%Y-%m-%dT%H:%i:%s')`
+          `STR_TO_DATE(LEFT(JSON_UNQUOTE(${path.extract()}), 19), ` +
+          `'%Y-%m-%dT%H:%i:%s')`
         return `${castExpression} ${sanitizedOperator} ?`
       }
     } else {
@@ -180,12 +179,12 @@ export class MysqlWhereBuilder {
         // "Truncated incorrect DOUBLE value" instead of simply not matching. Guard on
         // JSON_TYPE so a missing, null, or non-numeric field compares as SQL NULL (no
         // match) rather than raising an error.
-        const jsonExtract = `JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizedKey}')`
+        const jsonExtract = path.extract()
         const numericExtract = `(CASE WHEN JSON_TYPE(${jsonExtract}) IN ('INTEGER', 'DOUBLE', 'DECIMAL') THEN ${jsonExtract} ELSE NULL END)`
         return `${numericExtract} ${sanitizedOperator} ?`
       } else {
         // Use regular JSON path for non-date, non-numeric comparisons
-        return `${jsonPathExpression} ${sanitizedOperator} ?`
+        return `${path.text()} ${sanitizedOperator} ?`
       }
     }
   }
@@ -200,7 +199,7 @@ export class MysqlWhereBuilder {
       getLowercaseGeneratedColumnName:
         this.getLowercaseGeneratedColumnName.bind(this),
       jsonColumnName: JSON_DOCUMENT_COLUMN_NAME,
-      sanitizeKey: sanitizeJsonPathKey,
+      jsonPath: (key) => new MysqlJsonPath(key),
       convertValue: convertValue,
     }
   }
@@ -229,7 +228,7 @@ export class MysqlWhereBuilder {
       }
 
       // Handle field-level queries
-      const sanitizedKey = sanitizeJsonPathKey(key)
+      const path = new MysqlJsonPath(key)
 
       // A Date is an object with no entries: read as operators it would add no condition
       if (
@@ -267,14 +266,10 @@ export class MysqlWhereBuilder {
         // Direct value - implicit $eq
         if (value === null) {
           // Use JSON_TYPE to check for NULL because ->> returns string "null" not SQL NULL
-          conditions.push(
-            `JSON_TYPE(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizedKey}')) = 'NULL'`
-          )
+          conditions.push(`JSON_TYPE(${path.extract()}) = 'NULL'`)
         } else if (typeof value === 'boolean') {
           // Handle boolean values - use JSON_EXTRACT to compare as JSON boolean
-          conditions.push(
-            `JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizedKey}') = ?`
-          )
+          conditions.push(`${path.extract()} = ?`)
           params.push(value)
         } else {
           const result = await this.buildComparison(key, '=', value)

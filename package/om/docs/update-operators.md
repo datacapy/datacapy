@@ -42,6 +42,22 @@ await repo.updateOne({ id }, { $pull: { tags: 'obsolete' } })
 await repo.updateOne({ id }, { $pullAll: { tags: ['obsolete', 'wip'] } })
 ```
 
+## Array Indexes
+
+As in MongoDB, a path segment made only of digits (`items.0.name`) is an array
+index when its parent is an array, and an object key otherwise. This applies to
+the operators above, filters and sorts. It differs from MongoDB in these ways:
+
+- **Writing past the end of an array does nothing.** MongoDB pads the array with
+  nulls.
+- A path may have at most 4 digit segments after the first.
+- Indexes and generated columns on array elements are not supported.
+- A name after an array (`items.name`) does not match across its elements.
+
+`$unset` on an element (`tags.0`) leaves `null` in its place. `$rename` out of
+or into an array element fails, and the error quotes
+`cannot $rename through an array`.
+
 ## MySQL Version Requirement
 
 `$pull` and `$pullAll` use `JSON_TABLE` and `MEMBER OF`, which require **MySQL

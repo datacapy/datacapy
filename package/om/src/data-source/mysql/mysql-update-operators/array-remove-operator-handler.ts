@@ -1,6 +1,7 @@
 // cspell:ignore ARRAYAGG elem
 import { JSON_DOCUMENT_COLUMN_NAME } from '../mysql-constants'
-import { sanitizeJsonPathKey, stripWhitespace } from '../mysql-sql-utils'
+import { MysqlJsonPath } from '../mysql-json-path'
+import { stripWhitespace } from '../mysql-sql-utils'
 import { UpdateOperatorHandler, UpdateOperatorResult } from './types'
 
 /**
@@ -20,20 +21,12 @@ export class ArrayRemoveOperatorHandler implements UpdateOperatorHandler {
           `$pop value for field "${field}" must be 1 (remove last) or -1 (remove first).`
         )
       }
-      const path = `'$.${sanitizeJsonPathKey(field)}'`
-      const len = `JSON_LENGTH(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, ${path}))`
-      const removeExpr =
-        direction === 1
-          ? stripWhitespace(`
-              JSON_REMOVE(${JSON_DOCUMENT_COLUMN_NAME},
-                CONCAT('$.${sanitizeJsonPathKey(field)}[', ${len} - 1, ']'))
-            `)
-          : stripWhitespace(`
-              JSON_REMOVE(${JSON_DOCUMENT_COLUMN_NAME}, '$.${sanitizeJsonPathKey(field)}[0]')
-            `)
+      const path = new MysqlJsonPath(field)
+      const len = `JSON_LENGTH(${path.extract()})`
+      const target = direction === 1 ? path.lastElement(len) : path.element(0)
       return stripWhitespace(`
         ${JSON_DOCUMENT_COLUMN_NAME} =
-          IF(${len} > 0, ${removeExpr}, ${JSON_DOCUMENT_COLUMN_NAME})
+          IF(${len} > 0, JSON_REMOVE(${JSON_DOCUMENT_COLUMN_NAME}, ${target}), ${JSON_DOCUMENT_COLUMN_NAME})
       `)
     })
     return { clauses, params: [] }
@@ -78,16 +71,16 @@ export class ArrayRemoveOperatorHandler implements UpdateOperatorHandler {
 
   // Rewrites an array field keeping only the elements that satisfy the condition
   private filterArray(field: string, keepCondition: string): string {
-    const path = `'$.${sanitizeJsonPathKey(field)}'`
-    const currentArray = `COALESCE(JSON_EXTRACT(${JSON_DOCUMENT_COLUMN_NAME}, ${path}), JSON_ARRAY())`
-    return stripWhitespace(`
-      ${JSON_DOCUMENT_COLUMN_NAME} =
-        JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${path},
-          COALESCE((
-            SELECT JSON_ARRAYAGG(elem)
-            FROM JSON_TABLE(${currentArray}, '$[*]' COLUMNS(elem JSON PATH '$')) t
-            WHERE ${keepCondition}
-          ), JSON_ARRAY()))
+    const path = new MysqlJsonPath(field)
+    const currentArray = `COALESCE(${path.extract()}, JSON_ARRAY())`
+    const write = stripWhitespace(`
+      JSON_SET(${JSON_DOCUMENT_COLUMN_NAME}, ${path.sql},
+        COALESCE((
+          SELECT JSON_ARRAYAGG(elem)
+          FROM JSON_TABLE(${currentArray}, '$[*]' COLUMNS(elem JSON PATH '$')) t
+          WHERE ${keepCondition}
+        ), JSON_ARRAY()))
     `)
+    return `${JSON_DOCUMENT_COLUMN_NAME} = ${path.guardWrite(write)}`
   }
 }

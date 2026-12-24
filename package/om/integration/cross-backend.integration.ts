@@ -263,6 +263,193 @@ for (const backend of BACKENDS) {
   })
 }
 
+interface Basket {
+  _id?: string
+  // Arrays and objects with numeric keys share the same path syntax
+  items?: Array<{ name?: string; qty?: number; tags?: string[]; old?: number }>
+  byYear?: Record<string, { name: string }>
+  grid?: number[][]
+  nothing?: null
+}
+
+const BASKETS: Basket[] = [
+  {
+    _id: 'basket-1',
+    items: [
+      { name: 'b', qty: 2, tags: ['x', 'y'], old: 1 },
+      { name: 'z', qty: 9, tags: [] },
+    ],
+    byYear: { '0': { name: 'zero' }, '2024': { name: 'then' } },
+    grid: [
+      [1, 2],
+      [3, 4],
+    ],
+    nothing: null,
+  },
+  {
+    _id: 'basket-2',
+    items: [{ name: 'a', qty: 5, tags: ['z'] }],
+    grid: [[9]],
+  },
+]
+
+for (const backend of BACKENDS) {
+  describe(`array indexes in field paths, ${backend} backend`, () => {
+    let modelManager: ModelManager
+    let repo: Repo<Basket>
+
+    before(async () => {
+      modelManager = await managerWith(
+        [{ name: 'db', type: backend }],
+        [new Repo<Basket>({ name: 'xb_basket', dataSource: 'db' } as never)]
+      )
+      repo = modelManager.getRepo<Basket>('xb_basket')
+    })
+    after(() => shutdownAfterClean(modelManager, ['xb_basket']))
+    beforeEach(async () => {
+      await clean(modelManager, ['xb_basket'])
+      await repo.insertMany(structuredClone(BASKETS))
+    })
+
+    const ids = async (query: object, options: object = {}) =>
+      Array.from(
+        await repo.find(query, { sort: { _id: 1 }, ...options }),
+        (b) => b._id
+      )
+    const first = async () => {
+      const found = await repo.findOne({ _id: 'basket-1' })
+      return JSON.parse(JSON.stringify(found)) as Basket
+    }
+    const update = async (queryUpdate: object) => {
+      await repo.updateOne({ _id: 'basket-1' }, queryUpdate as never)
+      return first()
+    }
+
+    it('filters on an array element', async () => {
+      assert.deepEqual(await ids({ 'items.0.name': 'b' }), ['basket-1'])
+      assert.deepEqual(await ids({ 'items.0.qty': { $gt: 3 } }), ['basket-2'])
+      assert.deepEqual(await ids({ 'items.1.name': { $in: ['z'] } }), [
+        'basket-1',
+      ])
+      assert.deepEqual(await ids({ 'items.1': { $exists: true } }), [
+        'basket-1',
+      ])
+      assert.deepEqual(await ids({ 'items.0.name': { $regex: 'a' } }), [
+        'basket-2',
+      ])
+      assert.deepEqual(await ids({ 'grid.1.0': 3 }), ['basket-1'])
+    })
+
+    it('sorts on an array element', async () => {
+      assert.deepEqual(await ids({}, { sort: { 'items.0.name': 1 } }), [
+        'basket-2',
+        'basket-1',
+      ])
+      assert.deepEqual(await ids({}, { sort: { 'items.0.qty': -1 } }), [
+        'basket-2',
+        'basket-1',
+      ])
+    })
+
+    it('sets, increments and unsets inside an array element', async () => {
+      const set = await update({ $set: { 'items.0.name': 'new' } })
+      assert.equal(set.items?.[0].name, 'new')
+      const inc = await update({ $inc: { 'items.1.qty': 1 } })
+      assert.equal(inc.items?.[1].qty, 10)
+      const unset = await update({ $unset: { 'items.0.old': '' } })
+      assert.equal('old' in (unset.items?.[0] ?? {}), false)
+      const nested = await update({ $set: { 'grid.1.0': 30 } })
+      assert.deepEqual(nested.grid, [
+        [1, 2],
+        [30, 4],
+      ])
+    })
+
+    it('leaves a null where an array element is unset', async () => {
+      const after = await update({ $unset: { 'grid.0.0': '' } })
+      assert.deepEqual(after.grid?.[0], [null, 2])
+    })
+
+    it('renames a field within the documents, not through an array', async () => {
+      await assert.rejects(
+        update({ $rename: { 'items.0.name': 'title' } }),
+        /array/i
+      )
+      await assert.rejects(
+        update({ $rename: { nothing: 'items.0.title' } }),
+        /array/i
+      )
+      assert.deepEqual(await first(), BASKETS[0])
+      const renamed = await update({
+        $rename: { 'byYear.2024.name': 'byYear.0.was' },
+      })
+      assert.deepEqual(renamed.byYear, {
+        '0': { name: 'zero', was: 'then' },
+        '2024': {},
+      })
+    })
+
+    it('changes an array inside an array element', async () => {
+      const tags = async (queryUpdate: object) =>
+        (await update(queryUpdate)).items?.[0].tags
+      assert.deepEqual(await tags({ $push: { 'items.0.tags': 'z' } }), [
+        'x',
+        'y',
+        'z',
+      ])
+      assert.deepEqual(await tags({ $addToSet: { 'items.0.tags': 'x' } }), [
+        'x',
+        'y',
+        'z',
+      ])
+      assert.deepEqual(await tags({ $pop: { 'items.0.tags': 1 } }), ['x', 'y'])
+      assert.deepEqual(await tags({ $pull: { 'items.0.tags': 'x' } }), ['y'])
+      assert.deepEqual(await tags({ $pullAll: { 'items.0.tags': ['y'] } }), [])
+      assert.deepEqual(
+        (await update({ $pop: { 'grid.0': -1 } })).grid?.[0],
+        [2]
+      )
+    })
+
+    if (backend === 'mysql') {
+      it('does nothing when writing past the end of an array', async () => {
+        for (const queryUpdate of [
+          { $set: { 'grid.5': [1] } },
+          { $set: { 'items.2': { name: 'c' } } },
+          { $set: { 'items.2.name': 'c' } },
+          { $inc: { 'grid.0.5': 1 } },
+          { $unset: { 'grid.5': '' } },
+          { $push: { 'grid.5': 1 } },
+          { $addToSet: { 'grid.5': 1 } },
+          { $pop: { 'grid.5': 1 } },
+          { $pull: { 'grid.5': 1 } },
+          { $pullAll: { 'grid.5': [1] } },
+        ]) {
+          assert.deepEqual(await update(queryUpdate), BASKETS[0])
+        }
+      })
+
+      it('changes nothing when the parent is missing or null', async () => {
+        const after = await update({
+          $set: { 'absent.0.name': 'x', 'nothing.0': 'x' },
+        })
+        assert.deepEqual(after, BASKETS[0])
+      })
+    }
+
+    it('treats digits as a key when the parent is an object', async () => {
+      assert.deepEqual(await ids({ 'byYear.0.name': 'zero' }), ['basket-1'])
+      const after = await update({
+        $set: { 'byYear.0.name': 'none', 'byYear.2024.name': 'now' },
+      })
+      assert.deepEqual(after.byYear, {
+        '0': { name: 'none' },
+        '2024': { name: 'now' },
+      })
+    })
+  })
+}
+
 describe('documents in different backends, related through one API', () => {
   interface Customer {
     _id?: string
