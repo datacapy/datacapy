@@ -106,3 +106,51 @@ describe('Repo — unknown query key warning', () => {
     expect(warnSpy).toHaveBeenCalledTimes(2)
   })
 })
+
+describe("Repo — unknownQueryKeys: 'error'", () => {
+  const originalNodeEnv = process.env.NODE_ENV
+
+  afterEach(() => {
+    process.env.NODE_ENV = originalNodeEnv
+  })
+
+  const strictRepo = () =>
+    makeRepo({ name: { $type: String } }, { unknownQueryKeys: 'error' })
+  const stale = { workspaceId: 'workspace-1' } as Record<string, unknown>
+
+  const calls: [string, (repo: Repo<User>) => Promise<unknown>][] = [
+    ['find', (repo) => repo.find(stale)],
+    ['findOne', (repo) => repo.findOne(stale)],
+    ['count', (repo) => repo.count(stale)],
+    ['groupCount', (repo) => repo.groupCount(['name'], stale)],
+    ['findGroup', (repo) => repo.findGroup(['name'], stale)],
+    ['updateOne', (repo) => repo.updateOne(stale, { $set: { name: 'a' } })],
+    ['updateMany', (repo) => repo.updateMany(stale, { $set: { name: 'a' } })],
+    ['upsertOne', (repo) => repo.upsertOne(stale, { $set: { name: 'a' } })],
+    ['deleteOne', (repo) => repo.deleteOne(stale)],
+    ['deleteMany', (repo) => repo.deleteMany(stale)],
+  ]
+
+  it.each(calls)('%s rejects an unknown query key', async (_name, call) => {
+    await expect(call(strictRepo())).rejects.toMatchObject({
+      validationErrors: { workspaceId: expect.any(Array) },
+    })
+  })
+
+  it('rejects in production too', async () => {
+    process.env.NODE_ENV = 'production'
+    await expect(strictRepo().find(stale)).rejects.toThrow('workspaceId')
+  })
+
+  it('accepts schema fields and allowedQueryFields', async () => {
+    const repo = makeRepo(
+      { name: { $type: String } },
+      { unknownQueryKeys: 'error', allowedQueryFields: ['tenant'] }
+    )
+    await expect(
+      repo.find({ name: 'Kevin', tenant: 't' } as Record<string, unknown>, {
+        skipValidation: true,
+      })
+    ).resolves.toEqual([])
+  })
+})

@@ -36,7 +36,7 @@ export class HttpServerManager implements HttpServerManagerInterface {
 
   async listen(port: number): Promise<void> {
     this.server.listen(port, () => {
-      this.logger.info('Listening on port ' + port)
+      this.logger.info?.('Listening on port ' + port)
     })
   }
 
@@ -50,7 +50,7 @@ export class HttpServerManager implements HttpServerManagerInterface {
   }
 
   async shutdown(): Promise<any> {
-    this.logger.info('Shutting down')
+    this.logger.info?.('Shutting down')
     return new Promise<void>((resolve, reject) => {
       this.server.close((error?: NodeJS.ErrnoException) => {
         // Another owner (e.g. socket.io's io.close()) may already have closed the server

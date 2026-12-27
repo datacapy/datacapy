@@ -1,5 +1,6 @@
 import { ServerApiConfigEndpointResponse } from './api-config'
 
+/** Base class of the errors that map to HTTP statuses. The object passed in is sent to the client. */
 export class ServerError extends Error {
   constructor(data?) {
     super()
@@ -9,6 +10,7 @@ export class ServerError extends Error {
   }
 }
 
+/** 500. */
 export class ServerErrorInternal extends ServerError {
   constructor(data?) {
     super(data)
@@ -16,6 +18,7 @@ export class ServerErrorInternal extends ServerError {
   }
 } // 500
 
+/** 400. */
 export class ServerErrorBadRequest extends ServerError {
   constructor(data?) {
     super(data)
@@ -23,6 +26,7 @@ export class ServerErrorBadRequest extends ServerError {
   }
 } // 400
 
+/** 401. */
 export class ServerErrorUnauthorized extends ServerError {
   constructor(data?) {
     super(data)
@@ -30,6 +34,7 @@ export class ServerErrorUnauthorized extends ServerError {
   }
 } // 401
 
+/** 403. */
 export class ServerErrorForbidden extends ServerError {
   constructor(data?) {
     super(data)
@@ -37,6 +42,7 @@ export class ServerErrorForbidden extends ServerError {
   }
 } // 403
 
+/** 404. */
 export class ServerErrorNotFound extends ServerError {
   constructor(data?) {
     super(data)
@@ -44,6 +50,7 @@ export class ServerErrorNotFound extends ServerError {
   }
 } // 404
 
+/** 405. */
 export class ServerErrorMethodNotAllowed extends ServerError {
   constructor(data?) {
     super(data)
@@ -51,6 +58,7 @@ export class ServerErrorMethodNotAllowed extends ServerError {
   }
 } // 405
 
+/** 429. */
 export class ServerErrorTooManyRequests extends ServerError {
   constructor(data?) {
     super(data)
@@ -58,6 +66,10 @@ export class ServerErrorTooManyRequests extends ServerError {
   }
 } // 429
 
+/**
+ * The status of each `ServerError` subclass. An error matched by no response config is sent as 500,
+ * which includes `RepoErrorValidation` unless the endpoint maps it.
+ */
 export const serverErrorApiEndpointResponseConfig = {
   ServerErrorInternal: { http: { code: 500 } },
   ServerErrorBadRequest: { http: { code: 400 } },

@@ -19,6 +19,15 @@ underscores for nested fields (`address.city` → `gen_address_city`).
 
 ### Type hints
 
+`Repo.createIndexes` (which `init` calls) gives a field the schema types as
+`Date` the `timestamp` hint when none is set, so dates compare as dates. It does
+not see dates inside arrays or `$or`, and a direct `createIndex` call gets no
+hint.
+
+It never alters an existing column. A date index made without a hint by an
+earlier version stays text, so old and new databases can differ: drop that index
+and its `gen_` column to have it rebuilt.
+
 Use `typeHint` to control the column type for non-string fields:
 
 ```typescript

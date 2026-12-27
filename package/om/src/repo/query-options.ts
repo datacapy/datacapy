@@ -2,21 +2,19 @@ import { QuerySelectionOptions } from 'data-source/interface'
 import { DataSourceContext } from 'data-source/context'
 
 export interface RepoQueryOptions extends QuerySelectionOptions {
+  /** `{ alias: true }` to load relations, `false` to load none. `true` loads only `autoPopulate` relations. */
   populate?: { [key: string]: boolean } | boolean
+  /** Strip private fields: from results on reads, from input on writes. Off by default. */
   filterPrivate?: boolean
-  // Decrypt encrypted fields on read. Off by default: encrypted fields come back as
-  // ciphertext unless declared `.encrypt({ eager: true })` or this is true
+  /** Decrypt encrypted fields on read. Off by default unless the field is declared eager. */
   decrypt?: boolean
-  // Datacapy query validator can not handle complex queries
-  // - some times the only option is to skip query validation
+  /** Skip query validation, for queries the validator cannot handle. Never use it on client input. */
   skipValidation?: boolean
-  // Include documents with a non null `deleted` field in find/count/update calls on a
-  // soft-delete enabled repo (bypasses the automatically applied `deleted` exclusion filter)
+  /** On a soft-delete repo, include deleted documents. */
   includeDeleted?: boolean
-  // Force a real hard delete on a soft-delete enabled repo instead of the default
-  // soft-delete behaviour (setting `deleted` rather than removing the document)
+  /** On a soft-delete repo, really remove the documents. */
   forceHardDelete?: boolean
-  // Context for dynamic datasource resolution
+  /** Required for a dynamic datasource: says which one to use. Also carries the active transaction. */
   context?: DataSourceContext
   [key: string]: any // allow implementation specific props
 }

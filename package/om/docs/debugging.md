@@ -6,8 +6,9 @@ To see what queries are being generated, add logging to the relation classes:
 
 ### Has Relations
 
-Add to [has-abstract.ts](../src/repo-populator/relation/has-abstract.ts) around
-line 40:
+Add to
+[has-abstract.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/repo/populator/relation/has-abstract.ts)
+around line 40:
 
 ```typescript
 console.log('Has Query:', JSON.stringify(config.query))
@@ -18,7 +19,7 @@ console.log('Related docs:', relatedDocs.length)
 ### BelongsTo Relations
 
 Add to
-[belongs-to-abstract.ts](../src/repo-populator/relation/belongs-to-abstract.ts)
+[belongs-to-abstract.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/repo/populator/relation/belongs-to-abstract.ts)
 around line 54:
 
 ```typescript
@@ -193,7 +194,7 @@ See [DataSource Context](dynamic-datasource.md) for detailed troubleshooting.
 ```typescript
 // Catch validation errors
 try {
-  await repo.insert(data)
+  await repo.insertOne(data)
 } catch (error) {
   if (error.isValidationError) {
     console.log('Validation errors:', error.fields)
@@ -260,7 +261,7 @@ If you're stuck:
 
 1. **Enable query logging** - See what queries are actually being generated
 2. **Check test cases** - Similar scenarios in
-   [src/repo-populator/relation/\_tests/](../src/repo-populator/relation/_tests/)
+   [src/repo/populator/relation/](https://github.com/datacapy/datacapy/tree/master/package/om/src/repo/populator/relation)
 3. **Review error messages** - They often indicate exactly what's wrong
 4. **Check indexes** - Missing indexes are a common cause of performance issues
 

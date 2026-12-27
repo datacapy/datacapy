@@ -14,6 +14,7 @@ import {
   QueryPersistResultBulk,
   BulkWriteOp,
   IndexSpec,
+  IndexOptions,
 } from 'data-source/interface'
 import Schema, { SchemaSpec, ObjectPathAccessor } from '@datacapy/schema'
 import Service from 'service'
@@ -27,6 +28,7 @@ import { RepoQueryOptions } from './query-options'
 import { RepoTransactionRunner } from './transaction-runner'
 import { RepoQueryGuard } from './query-guard'
 import { RepoWritePreparer } from './write-preparer'
+import { TYPE_HINT_TIMESTAMP } from './type-hints'
 
 export interface TransactionOptions {
   /** Total tries including the first. Default 3; 1 disables retry. */
@@ -37,27 +39,42 @@ export interface TransactionOptions {
 
 export interface RepoConfig {
   model?: ModelManagerConfig
+  /** Primary key field. Default `'_id'`. */
   pkey?: string
+  /** Name used to register and look up the repo. */
   name?: string
+  /**
+   * Name of a datasource configured on `ModelManager`. A name that matches none is not an error:
+   * the repo silently uses the first non-dynamic datasource.
+   */
   dataSource?: string
+  /** Collection or table name. Defaults to `name`. */
   collectionName?: string
+  /** Schema every query and write is checked against. Build it with `SchemaBuilder`. */
   schema?: Schema | SchemaSpec
+  /** Indexes keyed by name. Build them with `RepoIndexBuilder`. */
   indexes?: { [key: string]: RepoIndexConfig } | Array<RepoIndexConfig>
+  /** Create the indexes during `init`. Default `true`. */
   autoIndex?: boolean
+  /** Relations keyed by alias. Build them with `RepoRelationBuilder`. */
   relations?: { [key: string]: RepoRelationConfig }
   populator?: RepoPopulator
   constructors?: { [key: string]: Function } | Array<Function>
   schemas?: { [key: string]: Schema } | Array<Schema>
   repos?: { [key: string]: Repo<any> } | Array<Repo<any>>
   services?: { [key: string]: Service } | Array<Service>
-  // When enabled, standard find/count/update calls exclude documents with a non null `deletedAt`
-  // field, and deleteOne/deleteMany/bulk delete ops become an update setting `deletedAt` to now
-  // rather than removing the document. The repo's schema must declare `deletedAt: sb.date().default(null)`.
+  /**
+   * Exclude documents with a non null `deletedAt` from find, count and update, and make deletes set it.
+   * The schema must declare `deletedAt: sb.date().default(null)`.
+   */
   softDelete?: boolean
-  // Top-level query keys that don't correspond to a schema field but are legitimately injected
-  // by a caller (e.g. ACL conditions, computed/joined fields) - suppresses the dev-mode
-  // unknown-query-key warning for these specific keys. See warnUnknownQueryKeys().
+  /** Top-level query keys that are not schema fields but are intended, so they are not reported as unknown. */
   allowedQueryFields?: string[]
+  /**
+   * What a query on a top-level key that is not a schema field does. `'warn'` (default) logs on
+   * reads outside production. `'error'` throws `RepoErrorValidation` on reads, updates and deletes.
+   */
+  unknownQueryKeys?: 'warn' | 'error'
 }
 
 // What a repo accepts: `RepoConfig` with `repib` / `relb` builders allowed wherever the plain
@@ -72,6 +89,36 @@ export interface RepoConfigInput extends Omit<
   relations?: { [key: string]: RepoRelationConfig | RepoRelationBuilder }
 }
 
+/**
+ * Stores and queries the documents of one collection. Every read and write is checked against the schema.
+ *
+ * Subclass it and pass the config to `super`. Register the instance with `ModelManager`, which injects the
+ * datasource, schemas and other repos; a repo cannot query before that.
+ *
+ * ```ts
+ * import { Repo, SchemaBuilder as sb, RepoIndexBuilder as repib, RepoRelationBuilder as relb } from '@datacapy/om'
+ *
+ * class RepoBook extends Repo<Book> {
+ *   constructor() {
+ *     super({
+ *       name: 'book',
+ *       dataSource: 'db',
+ *       schema: sb.schema('book').shape({
+ *         authorId: sb.string().required(),
+ *         publishedAt: sb.date().required(),
+ *       }),
+ *       indexes: { publishedAt: repib.asc('publishedAt').timestamp() },
+ *       relations: { author: relb.belongsToOne('author').key('authorId') },
+ *     })
+ *   }
+ * }
+ * ```
+ *
+ * Traps:
+ * - Relations do not load unless asked for: pass `{ populate: { author: true } }` or declare `.autoPopulate()`.
+ * - Reads return private fields unless you pass `{ filterPrivate: true }`.
+ * - Encrypted fields stay ciphertext unless you pass `{ decrypt: true }`.
+ */
 export class Repo<T> {
   initialised: boolean
   config: RepoConfig
@@ -156,11 +203,12 @@ export class Repo<T> {
     }
   }
 
+  /** Replaces the logger. `ModelManager` calls this during init. */
   setLogger<T extends Logger>(logger: T) {
     this.logger = logger
   }
 
-  // Init creates indexes
+  /** Builds the schema and, when `autoIndex` is on (the default), creates the declared indexes. */
   async init(context?: import('data-source/context').DataSourceContext) {
     if (!this.initialised) {
       var promises: Promise<any>[] = []
@@ -218,6 +266,7 @@ export class Repo<T> {
     }
   }
 
+  /** The name other repos, services and relations use to look this repo up. */
   getName(): string {
     // If repo name == 'Repo' then we are most likely using the name of the default repo constructor.
     // This can cause problems because repositories are referred to by name in the model and if we have multiple
@@ -283,6 +332,7 @@ export class Repo<T> {
     this.repos[repo.getName()] = repo
   }
 
+  /** Returns a registered repo by name, or `undefined` if none has that name. */
   getRepo<T extends Repo<any>>(name: string): T {
     return this.repos[name] as T
   }
@@ -297,6 +347,7 @@ export class Repo<T> {
     this.services[service.getName()] = service
   }
 
+  /** Returns a registered service by name, or `undefined` if none has that name. */
   getService(name): Service {
     return this.services[name]
   }
@@ -309,6 +360,7 @@ export class Repo<T> {
     servicesArray.forEach((service) => this.addService(service))
   }
 
+  /** Drops the whole collection. This deletes every document, including soft-deleted ones. */
   async drop(context?: import('data-source/context').DataSourceContext) {
     if (!this.config.collectionName) return
     return this.withDataSource(context, (dataSource) =>
@@ -317,7 +369,8 @@ export class Repo<T> {
   }
 
   /**
-   * Get datasource with dynamic resolution support.
+   * Get datasource with dynamic resolution support. Prefer `withDataSource`: each call here must be
+   * paired with `releaseDataSource` in a `finally` block.
    * Resolves datasource based on config and optional context.
    *
    * @param context - Optional context for dynamic resolution
@@ -345,7 +398,8 @@ export class Repo<T> {
         return this.dataSource
       }
       throw new Error(
-        `No static datasource configured for repo: ${this.getName()}`
+        `No static datasource configured for repo: ${this.getName()}. ` +
+          'Register the repo with ModelManager and await init() before using it'
       )
     }
 
@@ -379,6 +433,8 @@ export class Repo<T> {
     context?: import('data-source/context').DataSourceContext
   ): void {
     if (!this.dataSource?.isDynamic?.()) return
+    // getDataSource() hands back an active lease without taking a ref, so there is none to release
+    if (context?.getActiveDataSource?.(this.config.dataSource)) return
     const lookupKey = context?.getForDataSource?.(
       this.config.dataSource
     )?.lookupKey
@@ -389,8 +445,18 @@ export class Repo<T> {
     }
   }
 
-  // Runs `fn` with this repo's datasource, releasing the registry ref whether or not it throws
-  private async withDataSource<R>(
+  /**
+   * Runs `fn` with this repo's datasource and releases it afterwards, even when `fn` throws. Use it
+   * for anything the repo has no method for, such as raw SQL.
+   *
+   * ```ts
+   * await repo.withDataSource(context, (dataSource) => dataSource.drop('old_collection'))
+   * ```
+   *
+   * Prefer this to `getDataSource`, which leaks a dynamic datasource unless paired with
+   * `releaseDataSource`.
+   */
+  async withDataSource<R>(
     context: DataSourceContext | undefined,
     fn: (dataSource: DataSourceInterface) => Promise<R>
   ): Promise<R> {
@@ -430,6 +496,7 @@ export class Repo<T> {
     return this.transactionRunner.run(context, fn, options)
   }
 
+  /** Drops the collection, deleting every document, then recreates its indexes. */
   async reset(context?: import('data-source/context').DataSourceContext) {
     // This method drops the collection and re-creates it with indexes if any are defined
     await this.drop(context)
@@ -442,9 +509,11 @@ export class Repo<T> {
     return !!this.config.indexes && Object.keys(this.config.indexes).length > 0
   }
 
+  /** Creates every index in the config. Throws if none are declared. */
   async createIndexes(
     context?: import('data-source/context').DataSourceContext
   ) {
+    this.initSchema()
     if (!this.hasIndexes()) {
       throw new Error(
         `Repo "${this.config.collectionName}" has no indexes configured`
@@ -458,9 +527,36 @@ export class Repo<T> {
       } else {
         index.options.name = indexName
       }
-      await this.createIndex(index.spec, index.options, context)
+      await this.createIndex(
+        index.spec,
+        this.withDateTypeHints(index.spec, index.options),
+        context
+      )
     }
     return true
+  }
+
+  // Without a type hint MySQL indexes a date as text, and range queries compare it as text. Fields
+  // the schema types as Date get the timestamp hint unless one is already set.
+  private withDateTypeHints(
+    spec: IndexSpec | string,
+    options: IndexOptions
+  ): IndexOptions {
+    if (typeof options.typeHint === 'string') return options
+    const fields = typeof spec === 'string' ? [spec] : Object.keys(spec)
+    const dateFields = fields.filter(
+      (field) => this.isDateField(field) && !options.typeHint?.[field]
+    )
+    if (dateFields.length === 0) return options
+    const typeHint = { ...options.typeHint }
+    for (const field of dateFields) typeHint[field] = TYPE_HINT_TIMESTAMP
+    return { ...options, typeHint }
+  }
+
+  private isDateField(path: string): boolean {
+    let node: any = this.schema?.getSpec()
+    for (const part of path.split('.')) node = node?.[part]
+    return node?.$type === Date
   }
 
   async createIndex(
@@ -469,9 +565,7 @@ export class Repo<T> {
     context?: import('data-source/context').DataSourceContext
   ) {
     return this.withDataSource(context, async (dataSource) => {
-      if (this.config.collectionName == undefined) {
-        throw new Error('No collection name provided')
-      }
+      this.requireCollectionName()
       return dataSource.createIndex(
         this.config.collectionName,
         fieldOrSpec,
@@ -486,31 +580,38 @@ export class Repo<T> {
     context?: import('data-source/context').DataSourceContext
   ) {
     return this.withDataSource(context, async (dataSource) => {
-      if (this.config.collectionName == undefined) {
-        throw new Error('No collection name provided')
-      }
+      this.requireCollectionName()
       return dataSource.dropIndex(this.config.collectionName, indexName)
     })
   }
 
   async dropIndexes(context?: import('data-source/context').DataSourceContext) {
     return this.withDataSource(context, async (dataSource) => {
-      if (this.config.collectionName == undefined) {
-        throw new Error('No collection name provided')
-      }
+      this.requireCollectionName()
       return dataSource.dropIndexes(this.config.collectionName)
     })
   }
 
+  /**
+   * Returns every matching document. An empty query matches all of them.
+   *
+   * The query uses MongoDB style operators and is validated against the schema; failure throws
+   * `RepoErrorValidation`. Options include `sort`, `limit`, `skip`, `populate`, `filterPrivate` and `decrypt`.
+   *
+   * ```ts
+   * await repo.find(
+   *   { publishedAt: { $gte: from, $lte: to } },
+   *   { sort: { publishedAt: -1 }, limit: 20, populate: { author: true } }
+   * )
+   * ```
+   */
   async find(query?: QuerySelection, options?: RepoQueryOptions): Promise<T[]> {
     this.initSchema()
 
     if (this.schema == undefined) {
       throw new Error('No data schema initialised')
     }
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     const optionsAll = this.normalizeFindOptions(options ? options : {})
     const optionsPropagate = this.getPropagateOptions(optionsAll)
@@ -533,15 +634,14 @@ export class Repo<T> {
     return this.findPopulate(docs, optionsPropagate)
   }
 
+  /** Like `find`, but returns the first match, or nothing when there is none. It does not throw for a miss. */
   async findOne(
     query?: QuerySelection,
     options?: RepoQueryOptions
   ): Promise<T> {
     this.initSchema()
 
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     const optionsAll = this.normalizeFindOptions(options ? options : {})
     const optionsPropagate = this.getPropagateOptions(optionsAll)
@@ -568,15 +668,14 @@ export class Repo<T> {
     return this.findPopulate(docs, optionsPropagate)
   }
 
+  /** Counts matching documents. Soft-deleted documents are excluded unless `includeDeleted` is set. */
   async count(
     query?: QuerySelection,
     options?: RepoQueryOptions
   ): Promise<number> {
     this.initSchema()
 
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       query = query ? query : {}
@@ -589,6 +688,7 @@ export class Repo<T> {
     })
   }
 
+  /** Counts matching documents for each distinct combination of `groupFields`. The query is not validated. */
   async groupCount(
     groupFields: string[],
     query?: QuerySelection,
@@ -596,13 +696,12 @@ export class Repo<T> {
   ): Promise<Array<{ _id: any; count: number }>> {
     this.initSchema()
 
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       query = query ? query : {}
       query = this.queryGuard.applySoftDeleteFilter(query, options)
+      this.queryGuard.rejectUnknownQueryKeys(query)
       return dataSource.groupCount(
         this.config.collectionName,
         groupFields,
@@ -611,6 +710,7 @@ export class Repo<T> {
     })
   }
 
+  /** Returns matching documents grouped by `groupFields`. The query is not validated. */
   async findGroup(
     groupFields: string[],
     query?: QuerySelection,
@@ -618,19 +718,26 @@ export class Repo<T> {
   ) {
     this.initSchema()
 
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       query = query ? query : {}
       query = this.queryGuard.applySoftDeleteFilter(query, options)
+      this.queryGuard.rejectUnknownQueryKeys(query)
       return dataSource.findGroup(
         this.config.collectionName,
         groupFields,
         query
       )
     })
+  }
+
+  private requireCollectionName() {
+    if (this.config.collectionName == undefined) {
+      throw new Error(
+        `No collection name provided for repo: ${this.name}. Set \`name\` or \`collectionName\` in its config`
+      )
+    }
   }
 
   private normalizeFindOptions(options: RepoQueryOptions) {
@@ -689,10 +796,12 @@ export class Repo<T> {
     return this.schema.applyDecrypt(docs, { include: 'all' })
   }
 
+  /** Loads every relation that is `autoPopulate` or enabled in `options.populate`. Mutates `docs`. */
   async populateAll(docs: Partial<T>[], options?: RepoQueryOptions) {
     return this.getPopulator().populateAll(this, docs, options)
   }
 
+  /** Loads one relation, by alias or config, onto documents you already have. Mutates them. */
   async populate(
     relation: RepoRelationConfig | string,
     docs?: Partial<T>[],
@@ -701,6 +810,7 @@ export class Repo<T> {
     return this.getPopulator().populate(this, relation, docs, options)
   }
 
+  /** Validates every document before writing any. Throws `RepoErrorValidation`. */
   async insertMany(
     docs: Partial<T>[],
     options?
@@ -710,9 +820,7 @@ export class Repo<T> {
     if (this.schema == undefined) {
       throw new Error('No schema provided')
     }
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       docs = Array.prototype.slice.call(docs) // We use Array.slice() to make a copy of the original args
@@ -733,6 +841,12 @@ export class Repo<T> {
     })
   }
 
+  /**
+   * Validates and inserts one document. Throws `RepoErrorValidation`.
+   *
+   * Pass `{ filterPrivate: true }` when `doc` comes from a client, to strip fields it may not write.
+   * The argument is copied, not mutated.
+   */
   async insertOne(
     doc: Partial<T>,
     options?
@@ -742,9 +856,7 @@ export class Repo<T> {
     if (this.schema == undefined) {
       throw new Error('No schema provided')
     }
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       doc = await this._insertOnePrepare(doc, options)
@@ -769,14 +881,13 @@ export class Repo<T> {
     return this.writePreparer.update(filter, update, options)
   }
 
+  /** Applies `update` to every match. Takes update operators such as `{ $set: { title } }`, not a bare document. */
   async updateMany(
     filter: QuerySelection,
     update: QueryUpdate,
     options?
   ): Promise<QueryPersistResult> {
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       const { f, u, o } = await this._updatePrepare(filter, update, options)
@@ -784,14 +895,18 @@ export class Repo<T> {
     })
   }
 
+  /**
+   * Applies `update` to the first match.
+   *
+   * Takes update operators, not a bare document: `updateOne({ _id }, { $set: { title } })`. The values in
+   * `$set` and `$setOnInsert` are validated. Pass `{ filterPrivate: true }` for client input.
+   */
   async updateOne(
     filter: QuerySelection,
     update: QueryUpdate,
     options?
   ): Promise<QueryPersistResult> {
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       const { f, u, o } = await this._updatePrepare(filter, update, options)
@@ -799,14 +914,13 @@ export class Repo<T> {
     })
   }
 
+  /** Like `updateMany`, but inserts a document when nothing matches. */
   async upsertMany(
     filter: QuerySelection,
     update: QueryUpdate,
     options?
   ): Promise<QueryPersistResultUpsert> {
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       const { f, u, o } = await this._updatePrepare(filter, update, options)
@@ -814,14 +928,13 @@ export class Repo<T> {
     })
   }
 
+  /** Like `updateOne`, but inserts a document when nothing matches. */
   async upsertOne(
     filter: QuerySelection,
     update: QueryUpdate,
     options?
   ): Promise<QueryPersistResultUpsert> {
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       const { f, u, o } = await this._updatePrepare(filter, update, options)
@@ -829,10 +942,9 @@ export class Repo<T> {
     })
   }
 
+  /** Atomically increments the named counter for this collection and returns the new value. */
   async incrementCounter(counterName: string, options?): Promise<number> {
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       return dataSource.incrementCounter(
@@ -850,6 +962,7 @@ export class Repo<T> {
     return this.writePreparer.delete(filter, options)
   }
 
+  /** Deletes every match. With `softDelete` this sets `deletedAt` instead, unless `forceHardDelete` is set. */
   async deleteMany(
     filter: QuerySelection,
     options?
@@ -862,9 +975,7 @@ export class Repo<T> {
       )
     }
 
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       const { f, o } = await this._deletePrepare(filter, options)
@@ -872,6 +983,7 @@ export class Repo<T> {
     })
   }
 
+  /** Deletes the first match. With `softDelete` this sets `deletedAt` instead, unless `forceHardDelete` is set. */
   async deleteOne(
     filter: QuerySelection,
     options?
@@ -884,9 +996,7 @@ export class Repo<T> {
       )
     }
 
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       const { f, o } = await this._deletePrepare(filter, options)
@@ -901,13 +1011,12 @@ export class Repo<T> {
     return this.writePreparer.bulkWrite(ops, options)
   }
 
+  /** Runs several writes in one call. All operations are validated first, so one invalid op means none run. */
   async bulkWrite(
     ops: BulkWriteOp<Partial<T>>[],
     options?
   ): Promise<QueryPersistResultBulk> {
-    if (this.config.collectionName == undefined) {
-      throw new Error('No collection name provided')
-    }
+    this.requireCollectionName()
 
     return this.withDataSource(options?.context, async (dataSource) => {
       const preparedOps = await this._bulkWritePrepare(ops, options)
@@ -920,6 +1029,7 @@ export class Repo<T> {
     })
   }
 
+  /** Returns the validation errors for `query`, or `undefined` when it is valid. */
   async validateQuery(query?: QuerySelection, options?: RepoQueryOptions) {
     return this.queryGuard.validateQuery(query, options)
   }

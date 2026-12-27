@@ -98,7 +98,8 @@ Three things can come back for an encrypted field, and each has its own switch:
 | Nothing, for output to a client | `.privateValue()` or `.private()` with `filterPrivate: true` |
 
 Redaction is independent of decryption. See
-[filtering](../../schema/docs/filtering.md) for `filterPrivate`.
+[filtering](https://github.com/datacapy/datacapy/blob/master/package/schema/docs/filtering.md)
+for `filterPrivate`.
 
 ### Migrating from always-decrypt
 
@@ -235,17 +236,17 @@ export class KmsEncryptionService implements SchemaEncryptionService {
 
 ## Source References
 
-- [`@datacapy/schema/src/encryption/encryption-service.ts`](../../schema/src/encryption/encryption-service.ts):
+- [`@datacapy/schema/src/encryption/encryption-service.ts`](https://github.com/datacapy/datacapy/blob/master/package/schema/src/encryption/encryption-service.ts):
   `SchemaEncryptionService` interface
-- [`@datacapy/om/src/encryption/encryption-service-rsa.ts`](../src/encryption/encryption-service-rsa.ts):
+- [`@datacapy/om/src/encryption/encryption-service-rsa.ts`](https://github.com/datacapy/datacapy/blob/master/package/om/src/encryption/encryption-service-rsa.ts):
   RSA+AES-256-GCM implementation
-- [`@datacapy/schema/src/spec.ts`](../../schema/src/spec.ts):
+- [`@datacapy/schema/src/spec.ts`](https://github.com/datacapy/datacapy/blob/master/package/schema/src/spec.ts):
   `SchemaSpecFilter.encrypt` field
-- [`@datacapy/schema/src/processors/encryption-processor.ts`](../../schema/src/processors/encryption-processor.ts):
+- [`@datacapy/schema/src/processors/encryption-processor.ts`](https://github.com/datacapy/datacapy/blob/master/package/schema/src/processors/encryption-processor.ts):
   `applyEncrypt`, `applyEncryptPaths`, `applyDecrypt`
-- [`@datacapy/om/src/model-manager.ts`](../src/model-manager.ts):
+- [`@datacapy/om/src/model-manager.ts`](https://github.com/datacapy/datacapy/blob/master/package/om/src/model-manager.ts):
   `ModelManagerConfig.encryptionService`, propagation in `initSchemas`
-- [`@datacapy/om/src/repo/index.ts`](../src/repo/index.ts): call sites in
-  insert, update, and find paths
+- [`@datacapy/om/src/repo/index.ts`](https://github.com/datacapy/datacapy/blob/master/package/om/src/repo/index.ts):
+  call sites in insert, update, and find paths
 
 <!-- cspell:ignore libuv THREADPOOL -->

@@ -75,7 +75,7 @@ const schema = new Schema(spec, {
 
 In production, load the key from a secret store, never from source. For a
 ready-made RSA-OAEP plus AES-256-GCM service with key management, see
-[`@datacapy/om`'s field encryption](../../om/docs/encryption.md).
+[`@datacapy/om`'s field encryption](https://github.com/datacapy/datacapy/blob/master/package/om/docs/encryption.md).
 
 ## Encrypting and decrypting
 
@@ -125,4 +125,5 @@ Encryption required for field "ssn" but no encryptionService configured in schem
 
 You normally do not call these methods yourself. `@datacapy/om` calls them on
 every repository write and read, and lets you configure one service for all
-schemas. See [its guide](../../om/docs/encryption.md).
+schemas. See
+[its guide](https://github.com/datacapy/datacapy/blob/master/package/om/docs/encryption.md).

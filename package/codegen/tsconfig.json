@@ -7,7 +7,7 @@
     "ignoreDeprecations": "6.0",
     "esModuleInterop": true,
     "sourceMap": true,
-    "removeComments": true,
+    "removeComments": false,
     "declaration": true,
     "strict": true,
     "noUnusedLocals": true,

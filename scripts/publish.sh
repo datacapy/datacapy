@@ -118,6 +118,8 @@ echo
 pnpm install --frozen-lockfile
 pnpm build
 pnpm test
+./scripts/check-package-docs.sh
+./scripts/check-examples.sh
 
 echo
 echo "Dry run of the tarballs (check that dist/ is present and tests are absent):"

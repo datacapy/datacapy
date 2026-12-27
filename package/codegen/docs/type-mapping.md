@@ -1,6 +1,6 @@
 # Type mapping
 
-How `datacapy-gen` turns an interface property into a builder chain. Source: `src/type-analyser.ts` (type to model) and `src/builder-emitter.ts` (model to chain). Tags are listed in [tags.md](../../schema/docs/tags.md).
+How `datacapy-gen` turns an interface property into a builder chain. Source: `src/type-analyser.ts` (type to model) and `src/builder-emitter.ts` (model to chain). Tags are listed in [tags.md](https://github.com/datacapy/datacapy/blob/master/package/schema/docs/tags.md).
 
 ## Base types
 

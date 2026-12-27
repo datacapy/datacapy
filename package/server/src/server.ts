@@ -132,8 +132,11 @@ export class Server {
     return message.includes(`'${module}'`) || message.includes(`"${module}"`)
   }
 
+  /** Adds middleware at a stage, optionally limited to a path. Use this, not the framework app, so both adaptors work. */
   use(stage: MiddlewareStage, handler: Handler): void
+  /** Adds middleware at a stage, optionally limited to a path. Use this, not the framework app, so both adaptors work. */
   use(stage: MiddlewareStage, path: string, handler: Handler): void
+  /** Adds middleware at a stage, optionally limited to a path. Use this, not the framework app, so both adaptors work. */
   use(stage: MiddlewareStage, a: string | Handler, b?: Handler): void {
     if (typeof a === 'string') {
       this.adaptor.use(stage, a, b as Handler)
@@ -142,6 +145,7 @@ export class Server {
     }
   }
 
+  /** Adds a route outside the endpoint configs. No ACL or input validation applies to it. */
   route(
     stage: MiddlewareStage,
     method: HttpMethod,
@@ -167,11 +171,16 @@ export class Server {
     return this
   }
 
+  /** Lets you replace a thrown error before it is matched to a status and sent. */
   setErrorTranslator(errorTranslator: ErrorTranslator): this {
     this.endpointRegistrar['errorTranslator'] = errorTranslator
     return this
   }
 
+  /**
+   * Initialises the model, registers the endpoints and mounts the router under `config.path`.
+   * Anything added afterwards is not registered.
+   */
   async init() {
     if (!this.initialised) {
       await this.lifecycleManager.runInitialisers(undefined, this)
@@ -193,7 +202,13 @@ export class Server {
 
       this.adaptor.setErrorHandler((err, req, res, next) => {
         this.logger.error({ err, req, res })
-        res.status(500).send('Something broke!')
+        // Body parser errors carry a 4xx status: the request was at fault, not the server
+        const status = Number((err as { status?: unknown })?.status)
+        if (status >= 400 && status < 500) {
+          res.status(status).send(_Http.STATUS_CODES[status])
+        } else {
+          res.status(500).send('Something broke!')
+        }
         next()
       })
 
@@ -207,6 +222,10 @@ export class Server {
     await this.lifecycleManager.runInitialisers(stage, this)
   }
 
+  /**
+   * Adds a hook run by `init`. A function it returns runs on shutdown. Stages, in order: default, `'00-init'`,
+   * `'01-model-initialised'`, `'02-resources-loaded'`, `'03-endpoints-registered'`, `'04-router-mounted'`, `'99-final'`.
+   */
   addInitialiser(initialiser, stage?: string) {
     this.lifecycleManager.addInitialiser(initialiser, stage)
   }
@@ -227,6 +246,7 @@ export class Server {
     await this.lifecycleManager.runShutdownHandlers(stage)
   }
 
+  /** Registers the code that decides whether a request holds a role named in an ACL rule. */
   addRoleAssessor(roleAssessor: ServerAclRoleAssessor) {
     this.aclRegistry.addRoleAssessor(roleAssessor)
   }
@@ -235,6 +255,7 @@ export class Server {
     this.aclRegistry.addRoleAssessors(roleAssessors)
   }
 
+  /** Registers endpoints. Must be called before `init`. */
   addApiConfig(config: ServerApiConfig) {
     this.apiConfigRegistry.addApiConfig(config)
   }
@@ -251,13 +272,15 @@ export class Server {
     this.endpointRegistrar['registerEndpointsConfig'](config)
   }
 
+  /** Listens on `config.port` and shuts down cleanly on process signals. Call `init` first. */
   async start() {
     await this.adaptor.listen(this.config.port)
     registerShutdownSignals(() => this.shutdown())
   }
 
+  /** Runs the shutdown handlers, closes the model and then the HTTP server. */
   async shutdown() {
-    this.logger.info('Shutting down')
+    this.logger.info?.('Shutting down')
 
     await this.lifecycleManager.runShutdownHandlers('99-final')
     await this.lifecycleManager.runShutdownHandlers('04-router-mounted')

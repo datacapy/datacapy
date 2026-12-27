@@ -212,7 +212,7 @@ group.
 ### How Optimisation Works
 
 The optimisation is handled by `buildOptimizedCompositeQuery()` in
-[abstract.ts](../src/repo-populator/relation/abstract.ts):
+[abstract.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/repo/populator/relation/abstract.ts):
 
 1. **Analyse fields** (`analyzeCompositeFields`):
    - Detect which fields have the same value across all documents (constant)

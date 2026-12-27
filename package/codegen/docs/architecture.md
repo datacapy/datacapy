@@ -40,7 +40,7 @@ generate() / write() / check()   cli.ts: --check, --report, --config, --staged
 
 1. Export the type in `package/schema/src/tags/tags.ts` with a unique `$dc:` key.
 2. Add it to `FLAG_TAGS` or `VALUE_TAGS` in `builder-emitter.ts` (order there is emit order); `KNOWN_TAGS` follows. A tag with its own rules (`InitFn`, `DefaultFn`, `ConstructCollection`) gets a dedicated method in `BuilderEmitter` instead.
-3. Add the row to [tags.md](../../schema/docs/tags.md), then a property to a fixture and regenerate the golden file.
+3. Add the row to [tags.md](https://github.com/datacapy/datacapy/blob/master/package/schema/docs/tags.md), then a property to a fixture and regenerate the golden file.
 
 ## Adding a base type
 
@@ -60,4 +60,4 @@ Regenerate the golden files after an emitter change (from `package/codegen`):
 node -e "require('ts-node/register/transpile-only');const {ConfigLoader}=require('./src/config');const {SchemaGenerator}=require('./src/schema-generator');(async()=>{for (const f of ['note','shapes','options','maps']) await new SchemaGenerator(new ConfigLoader().load('fixtures/'+f)).write()})()"
 ```
 
-Decisions behind this design: [ADR](../../../docs/decisions/2026/2026-11-12_tag-schema-generation.md).
+Decisions behind this design: [ADR](https://github.com/datacapy/datacapy/blob/master/docs/decisions/2026/2026-11-12_tag-schema-generation.md).

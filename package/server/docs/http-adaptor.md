@@ -5,8 +5,8 @@
 
 `HttpAdaptor` (`src/adaptor/types.ts`) is the seam between datacapy and an HTTP
 framework. Code above it uses the neutral `HttpRequest`, `HttpResponse` and
-`Handler` types only. Express is the only implementation so far; Hono follows.
-Decisions: `docs/decisions/2026/2026-11-20_server-adaptor-*.md`.
+`Handler` types only. Express (the default) and Hono implement it. Decisions:
+`docs/decisions/2026/2026-11-20_server-adaptor-*.md`.
 
 ## Contract
 
@@ -27,13 +27,13 @@ is skipped then.
 
 ## Express adaptor
 
-`ExpressAdaptor` (`src/adaptor/express`) is the only implementation. `Server`
-builds one and exposes it as `server.adaptor`, with `server.server` the Node
-server. The Express application is `server.adaptor.native`. Endpoint routes are
-registered through `adaptor.route('router', ...)` with
-`adaptor.bodyParsers(...)`. The adaptor adds `req.node`, `res.handled` and
-`res.stream` to every request, and a client that disconnects mid-stream resolves
-quietly while a failing source stream rejects.
+`Server` builds an `ExpressAdaptor` (`src/adaptor/express`) by default and
+exposes it as `server.adaptor`, with `server.server` the Node server. The
+Express application is `server.adaptor.native`. Endpoint routes are registered
+through `adaptor.route('router', ...)` with `adaptor.bodyParsers(...)`. The
+adaptor adds `req.node`, `res.handled` and `res.stream` to every request, and a
+client that disconnects mid-stream resolves quietly while a failing source
+stream rejects.
 
 ## Hono adaptor
 

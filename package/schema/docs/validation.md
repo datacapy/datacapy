@@ -25,7 +25,7 @@ data.age // 33 (cast from '33')
 
 | Method                                             | Passes when                                                                                                              |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `required()`                                       | The value is neither `undefined` nor `null`                                                                              |
+| `required()`                                       | The value is not `undefined`; `null` passes (use `notNull()`)                                                            |
 | `notNull()`                                        | The value is not `null`. The string `'null'` is a normal string unless `notNull({ treatNullStringAsNull: true })` is set |
 | `notEmpty()`                                       | The value is not empty                                                                                                   |
 | `isEmpty()`                                        | The value is empty                                                                                                       |
@@ -163,8 +163,8 @@ sb.object().matchAll(sb.mixed()).noCast() // { k: '1' } stays { k: '1' }
 
 ## Null and empty values
 
-- A `null` value is accepted for any field unless the field has `notNull()` or
-  `required()`.
+- A `null` value is accepted for any field unless the field has `notNull()`.
+  `required()` alone only rejects a missing value.
 - An `undefined` object field is filled with `{}`, and an `undefined` array
   field with `[]`.
 - An object field set to `null` is kept as `null` only if it is `nullable()`;

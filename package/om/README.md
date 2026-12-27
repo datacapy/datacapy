@@ -1,5 +1,7 @@
 # @datacapy/om
 
+**Coding agents:** start with the [agent guide](docs/agent-guide.md).
+
 Part of the [DataCapy monorepo](https://github.com/datacapy/datacapy).
 
 Object Document Mapping (ODM) framework for Node.js, with support for SQL,
@@ -35,8 +37,9 @@ repositories and services.
 - **Starting small.** Begin on one database, test against the in-memory
   datasource, and change database later without touching your services.
 
-Each of these has a worked example in [Use cases](../../docs/use-cases.md), and
-each is exercised by tests that run against real MySQL and MongoDB.
+Each of these has a worked example in
+[Use cases](https://github.com/datacapy/datacapy/blob/master/docs/use-cases.md),
+and each is exercised by tests that run against real MySQL and MongoDB.
 
 ## Quick Start
 
@@ -47,6 +50,7 @@ import { Schema, SchemaBuilder as sb, SchemaConstructor } from '@datacapy/om'
 
 class SchemaUser extends Schema.from(
   sb.schema('user').shape({
+    _id: sb.string(),
     name: sb.string().required(),
     email: sb.string().email(),
     age: sb.number(),
@@ -58,22 +62,21 @@ class User extends SchemaConstructor.from(SchemaUser) {}
 ```
 
 To write an interface with type tags and generate this schema instead, see
-[`@datacapy/codegen`](../codegen/README.md) (set its `schemaModule` to
-`@datacapy/om` if that is where your code imports `Schema` from).
+[`@datacapy/codegen`](https://github.com/datacapy/datacapy/blob/master/package/codegen/README.md)
+(set its `schemaModule` to `@datacapy/om` if that is where your code imports
+`Schema` from).
 
 ### Create a Repository
 
 ```typescript
 import { Repo, RepoRelationBuilder as relb } from '@datacapy/om'
 
-export class RepoUser extends Repo<User> {
+class RepoUser extends Repo<User> {
   constructor() {
     super({
       name: 'user',
       schema: new SchemaUser(),
-      relations: {
-        posts: relb.hasMany('post').pkey('_id').key('authorId'),
-      },
+      relations: { posts: relb.hasMany('post').key('authorId') },
     })
   }
 }
@@ -82,25 +85,36 @@ export class RepoUser extends Repo<User> {
 ### Use in Services
 
 ```typescript
-const repo = new RepoUser()
+import { ModelManager, Service } from '@datacapy/om'
 
-// Find with relations
-const users = await repo.find(
-  {},
-  {
-    populate: {
-      posts: true,
-    },
+class ServiceUser extends Service {
+  constructor() {
+    super({ name: 'user' })
   }
-)
 
-// Insert
-await repo.insert({
-  name: 'Alice',
-  email: 'alice@example.com',
-  age: 30,
+  async register(name: string, email: string) {
+    const users = this.getRepo<RepoUser>('user')
+
+    // Find with relations
+    const existing = await users.find({ email }, { populate: { posts: true } })
+    if (existing.length > 0) return existing[0]
+
+    await users.insertOne({ name, email, age: 30 })
+  }
+}
+
+const modelManager = new ModelManager({
+  dataSources: [{ name: 'db', type: 'mock', data: { user: [], post: [] } }],
+  repos: [new RepoUser(), new RepoPost()],
+  services: [new ServiceUser()],
 })
+await modelManager.init()
+const users = modelManager.getService('user') as ServiceUser
+await users.register('Alice', 'alice@example.com')
 ```
+
+`RepoPost`, the datasource and the whole program are in
+[examples/quick-start.ts](https://github.com/datacapy/datacapy/blob/master/package/om/examples/quick-start.ts).
 
 ## Core Concepts
 

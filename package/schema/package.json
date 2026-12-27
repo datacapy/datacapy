@@ -44,7 +44,9 @@
   },
   "files": [
     "/dist",
-    "/tsconfig.json"
+    "/tsconfig.json",
+    "/docs",
+    "/CHANGELOG.md"
   ],
   "publishConfig": {
     "access": "public"

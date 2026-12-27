@@ -458,12 +458,12 @@ class DistributedLookup extends BaseDataSourceLookup {
 
 ## Related Files
 
-- **[src/data-source/lookup/interface.ts](../src/data-source/lookup/interface.ts)** -
+- **[src/data-source/lookup/interface.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/lookup/interface.ts)** -
   BaseDataSourceLookup implementation
-- **[src/data-source/registry.ts](../src/data-source/registry.ts)** -
+- **[src/data-source/registry.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/registry.ts)** -
   DataSourceRegistry implementation
-- **[src/data-source-manager.ts](../src/data-source-manager.ts)** - Integration
-  layer
+- **[src/data-source-manager.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source-manager.ts)** -
+  Integration layer
 
 ## See Also
 

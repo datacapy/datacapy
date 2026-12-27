@@ -2,20 +2,24 @@
 
 # @datacapy/server
 
+**Coding agents:** start with the [agent guide](docs/agent-guide.md).
+
 Part of the [DataCapy monorepo](https://github.com/datacapy/datacapy).
 
-An HTTP API layer for [Datacapy](../../README.md) applications. You describe
-each endpoint in a plain config object; @datacapy/server maps it to an
-[Express](https://expressjs.com) route, validates and casts the request data,
-checks access rules, calls a method on one of your services or repositories, and
-turns the result or the error into an HTTP response.
+An HTTP API layer for
+[Datacapy](https://github.com/datacapy/datacapy/blob/master/README.md)
+applications. You describe each endpoint in a plain config object;
+@datacapy/server maps it to an [Express](https://expressjs.com) route, validates
+and casts the request data, checks access rules, calls a method on one of your
+services or repositories, and turns the result or the error into an HTTP
+response.
 
 - **Config-driven endpoints**: path, verbs, target method, request data,
   response codes and access rules live in one object per service or repository
 - **Explicit exposure**: nothing is reachable until you declare an endpoint for
   it
 - **Request validation and type-casting** using
-  [@datacapy/schema](../schema/README.md)
+  [@datacapy/schema](https://github.com/datacapy/datacapy/blob/master/package/schema/README.md)
 - **Access control** with ordered allow and deny rules and pluggable role
   assessors that decide, per request, whether a caller holds a role
 - **Error mapping**: throw a typed error in your service and get the right HTTP

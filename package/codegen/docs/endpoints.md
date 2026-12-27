@@ -18,7 +18,7 @@ Add an `endpoints` section to `datacapy.config.json`. Without it the endpoint ge
 ## Write the service
 
 A service method takes one destructured params object, as the framework calls it. Tag each property with where it is
-read from ([tags](../../server/docs/endpoint-tags.md)); an optional property is `required: false`.
+read from ([tags](https://github.com/datacapy/datacapy/blob/master/package/server/docs/endpoint-tags.md)); an optional property is `required: false`.
 
 ```ts
 import type { tagsEndpoint as e } from '@datacapy/server'

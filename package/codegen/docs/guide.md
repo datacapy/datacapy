@@ -1,6 +1,6 @@
 # Guide: define a schema by interface
 
-Walkthrough from interface to checked-in schema, then CI and pre-commit wiring. Reference: [type mapping](type-mapping.md), [tags](../../schema/docs/tags.md).
+Walkthrough from interface to checked-in schema, then CI and pre-commit wiring. Reference: [type mapping](type-mapping.md), [tags](https://github.com/datacapy/datacapy/blob/master/package/schema/docs/tags.md).
 
 ## 1. Install and configure
 

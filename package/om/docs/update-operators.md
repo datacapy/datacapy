@@ -76,8 +76,8 @@ or into an array element fails, and the error quotes
 ## Implementation
 
 `buildSetClause()` in
-[`src/data-source/mysql/mysql-sql-builder.ts`](../src/data-source/mysql/mysql-sql-builder.ts)
+[`src/data-source/mysql/mysql-sql-builder.ts`](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/mysql/mysql-sql-builder.ts)
 looks up a handler for each operator. The handlers and their registry are in
-[`src/data-source/mysql/mysql-update-operators/`](../src/data-source/mysql/mysql-update-operators/).
+[`src/data-source/mysql/mysql-update-operators/`](https://github.com/datacapy/datacapy/tree/master/package/om/src/data-source/mysql/mysql-update-operators).
 Tests live in
-[`src/data-source/mysql/mysql-sql-builder/update.test.ts`](../src/data-source/mysql/mysql-sql-builder/update.test.ts).
+[`src/data-source/mysql/mysql-sql-builder/update.test.ts`](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/mysql/mysql-sql-builder/update.test.ts).

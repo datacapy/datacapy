@@ -55,6 +55,7 @@ export class RepoWritePreparer<T> {
     var validateResultUpdate = {}
     filter = filter ? filter : {}
     filter = this.queryGuard.applySoftDeleteFilter(filter, options)
+    this.queryGuard.rejectUnknownQueryKeys(filter)
 
     if (update && update.$set) {
       update.$set = this.repo.stripTransients(
@@ -143,6 +144,7 @@ export class RepoWritePreparer<T> {
     this.repo.initSchema()
     options = options ? options : {}
     filter = filter ? filter : {}
+    this.queryGuard.rejectUnknownQueryKeys(filter)
     if (this.repo.schema) {
       var validateResult = await this.repo.schema.validateQuery(filter)
       if (!validateResult.isValid) {

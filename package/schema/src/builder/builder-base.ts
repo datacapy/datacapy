@@ -53,7 +53,8 @@ export abstract class BuilderBase<T = any> {
   // ==================== Validation Methods ====================
 
   /**
-   * Mark field as required (must be present). Also makes the inferred key non-optional.
+   * The field must be present. `null` still passes: chain `notNull()` to reject it.
+   * Also makes the inferred key non-optional.
    */
   required(options?: SchemaSpecValidateOptions): this & BuilderPresent {
     if (!this.spec.$validate) this.spec.$validate = {}
@@ -71,7 +72,7 @@ export abstract class BuilderBase<T = any> {
   }
 
   /**
-   * Field cannot be null
+   * Rejects `null`. A missing value still passes unless the field is also `required()`.
    */
   notNull(options?: SchemaSpecValidateOptions): this {
     if (!this.spec.$validate) this.spec.$validate = {}

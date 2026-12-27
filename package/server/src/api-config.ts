@@ -1,5 +1,9 @@
 import { Schema } from '@datacapy/om'
 
+/**
+ * One argument of the service method. `required` still accepts `null`: set `notNull` too when `null`
+ * must be rejected.
+ */
 export interface ServerApiConfigEndpointData {
   // if name is not specified defaults to srcPath
   name?: string
@@ -26,6 +30,7 @@ export interface ServerApiConfigAclRule {
   role: string
 }
 
+/** Access rules. Nothing is permitted unless a rule allows a role the request holds. */
 export interface ServerApiConfigAcl {
   rules?: Array<ServerApiConfigAclRule>
 }
@@ -38,6 +43,10 @@ export interface ServerApiConfigEndpointResponse {
   schema?: Schema
 }
 
+/**
+ * One route. Give `path` explicitly, using `'/'` for the collection root: without it the method name is
+ * appended to the resource path with no slash.
+ */
 export interface ServerApiConfigEndpoint {
   path?: string
   groups?: Array<'default' | 'read' | 'write' | string>
@@ -67,6 +76,26 @@ export interface ServerApiConfigEndpoint {
   }
 }
 
+/**
+ * Declares the endpoints of one service or repo. Prefer generating it from `@endpoints` tags with
+ * `datacapy-gen`; the shape written by hand:
+ *
+ * ```ts
+ * const bookApiConfig: ServerApiConfig = {
+ *   service: 'book',
+ *   path: '/book',
+ *   endpoints: {
+ *     get: {
+ *       method: 'get', // the service method to call
+ *       verbs: ['get'],
+ *       path: '/:id',
+ *       data: { id: { src: 'param', required: true } },
+ *       acl: { rules: [{ allow: true, role: 'authed' }] },
+ *     },
+ *   },
+ * }
+ * ```
+ */
 export interface ServerApiConfig {
   object?: any
   repo?: string

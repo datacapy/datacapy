@@ -38,9 +38,9 @@ for what each option does and when to use it.
 ## A class that owns its fields
 
 When the schema is generated from the class (`@schema` on a class, see the
-[codegen guide](../../codegen/docs/guide.md#describe-a-class-instead)), the
-class cannot extend a base built from that schema. Extend `SchemaConstructor<T>`
-instead, naming the class as the type argument:
+[codegen guide](https://github.com/datacapy/datacapy/blob/master/package/codegen/docs/guide.md#describe-a-class-instead)),
+the class cannot extend a base built from that schema. Extend
+`SchemaConstructor<T>` instead, naming the class as the type argument:
 
 ```ts
 class Note extends SchemaConstructor<Note> {

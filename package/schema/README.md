@@ -1,5 +1,7 @@
 # @datacapy/schema
 
+**Coding agents:** start with the [agent guide](docs/agent-guide.md).
+
 Part of the [DataCapy monorepo](https://github.com/datacapy/datacapy).
 
 Data schemas for JavaScript and TypeScript that run in the browser and on the
@@ -95,14 +97,14 @@ Validate a clone if you need to keep the input untouched.
 
 ## Guides
 
-| Guide                              | Covers                                                                                                                                                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Builder](docs/builder.md)         | Every builder and method, `.build()`, the equivalent plain spec, `$` option reference, [type inference](docs/builder.md#inferring-types), [constructor defaults](docs/builder.md#filling-defaults-in-a-constructor) |
-| [Validation](docs/validation.md)   | Rules, error messages, result shape, strict mode, casting, partial-path and query validation                                                                                                                        |
-| [Filtering](docs/filtering.md)     | Defaults, string filters, conditional and custom filters, private fields                                                                                                                                            |
-| [Encryption](docs/encryption.md)   | Marking fields, the encryption service interface, encrypting and decrypting                                                                                                                                         |
-| [Composition](docs/composition.md) | Schema references, arrays, `$or`, dynamic keys, constructors, relations                                                                                                                                             |
-| [Type tags](docs/tags.md)          | Type-only tags for describing schema rules on an interface, and the `AssertSpec` / `AssertSchema` exactness checks; [generate the schema](../codegen/README.md) from the interface                                  |
+| Guide                              | Covers                                                                                                                                                                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Builder](docs/builder.md)         | Every builder and method, `.build()`, the equivalent plain spec, `$` option reference, [type inference](docs/builder.md#inferring-types), [constructor defaults](docs/builder.md#filling-defaults-in-a-constructor)                      |
+| [Validation](docs/validation.md)   | Rules, error messages, result shape, strict mode, casting, partial-path and query validation                                                                                                                                             |
+| [Filtering](docs/filtering.md)     | Defaults, string filters, conditional and custom filters, private fields                                                                                                                                                                 |
+| [Encryption](docs/encryption.md)   | Marking fields, the encryption service interface, encrypting and decrypting                                                                                                                                                              |
+| [Composition](docs/composition.md) | Schema references, arrays, `$or`, dynamic keys, constructors, relations                                                                                                                                                                  |
+| [Type tags](docs/tags.md)          | Type-only tags for describing schema rules on an interface, and the `AssertSpec` / `AssertSchema` exactness checks; [generate the schema](https://github.com/datacapy/datacapy/blob/master/package/codegen/README.md) from the interface |
 
 ## Typed models
 
@@ -146,9 +148,10 @@ and [Constructors and raw data](docs/constructors.md).
 ## Describe the model as an interface
 
 Instead of writing the builder chain, write the interface and let
-[`datacapy-gen`](../codegen/README.md) generate the schema. Type tags carry the
-rules, and the generated file ends with an `AssertSchema` check that fails the
-build if the schema and the interface disagree.
+[`datacapy-gen`](https://github.com/datacapy/datacapy/blob/master/package/codegen/README.md)
+generate the schema. Type tags carry the rules, and the generated file ends with
+an `AssertSchema` check that fails the build if the schema and the interface
+disagree.
 
 ```ts
 import type { tagsSchema as t } from '@datacapy/schema'
@@ -196,7 +199,8 @@ export class SchemaSurvey extends Schema.from(
 `construct=` and `strict` come from the marker, string-keyed maps become
 `matchAll`, and `InitFn` names a function from the package's registry. See
 [Type tags](docs/tags.md) for every tag and the
-[type mapping](../codegen/docs/type-mapping.md) for what each type generates.
+[type mapping](https://github.com/datacapy/datacapy/blob/master/package/codegen/docs/type-mapping.md)
+for what each type generates.
 
 ## Plain-object specs
 
@@ -206,9 +210,11 @@ Both are supported and interchangeable; the guides use the builder. See
 
 ## Related packages
 
-- [`@datacapy/id`](../id/README.md) generates the default `_id` values.
-- [`@datacapy/om`](../om/README.md) uses `@datacapy/schema` for repository
-  validation, private-field filtering and field encryption.
+- [`@datacapy/id`](https://github.com/datacapy/datacapy/blob/master/package/id/README.md)
+  generates the default `_id` values.
+- [`@datacapy/om`](https://github.com/datacapy/datacapy/blob/master/package/om/README.md)
+  uses `@datacapy/schema` for repository validation, private-field filtering and
+  field encryption.
 
 ## Licence
 

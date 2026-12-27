@@ -14,7 +14,7 @@ Datacapy has comprehensive test coverage for all core features:
 
 ### Relation Tests
 
-Located in `src/repo-populator/relation/_tests/`:
+Located in `src/repo/populator/relation/`:
 
 - `*.test.ts` - Tests for all relation types
 - `composite-keys.test.ts` - Composite key specific tests
@@ -67,8 +67,9 @@ describe('Dynamic datasource tests', () => {
 The mock data source was extended to support `$or` queries, which are required
 for composite key matching.
 
-See [src/data-source/mock.ts](../src/data-source/mock.ts) for implementation
-details.
+See
+[src/data-source/mock.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/mock.ts)
+for implementation details.
 
 ### Using MockDataSource
 
@@ -108,8 +109,8 @@ describe('Relation population', () => {
     repoUser = new RepoUser()
 
     // Configure repos to use mock datasource
-    repoPost.setDataSource(mockDataSource)
-    repoUser.setDataSource(mockDataSource)
+    repoPost.dataSource = mockDataSource
+    repoUser.dataSource = mockDataSource
   })
 
   it('should populate belongsToOne relation', async () => {
@@ -159,13 +160,13 @@ it('should match on composite keys', async () => {
 ```typescript
 it('should validate required fields', async () => {
   await expect(async () => {
-    await repo.insert({})
+    await repo.insertOne({})
   }).rejects.toThrow('name is required')
 })
 
 it('should validate email format', async () => {
   await expect(async () => {
-    await repo.insert({ email: 'invalid' })
+    await repo.insertOne({ email: 'invalid' })
   }).rejects.toThrow('Invalid email format')
 })
 ```

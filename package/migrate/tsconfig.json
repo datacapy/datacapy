@@ -12,7 +12,7 @@
     "paths": {
       "*": ["*"]
     },
-    "removeComments": true,
+    "removeComments": false,
     "esModuleInterop": true,
     "declaration": true,
     "declarationMap": true,

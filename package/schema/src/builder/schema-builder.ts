@@ -34,6 +34,22 @@ interface Step {
   itemConstruct?: Function
 }
 
+/**
+ * Builds schemas field by field, with the TypeScript type inferred from them.
+ *
+ * ```ts
+ * import { SchemaBuilder as sb, type Infer } from '@datacapy/schema'
+ *
+ * const schemaBook = sb.schema('book').shape({
+ *   title: sb.string().required().notNull().notEmpty(),
+ *   publishedAt: sb.date().required().notNull(),
+ *   createdAt: sb.date().default('now'),
+ * })
+ * ```
+ *
+ * `required()` alone accepts `null`: add `notNull()` when `null` must be rejected.
+ * Pass builders straight to a repo or `new Schema`; no `.build()` is needed.
+ */
 export class SchemaBuilder {
   /**
    * Create a string field builder

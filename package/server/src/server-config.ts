@@ -1,5 +1,6 @@
 import { ModelManagerConfig } from '@datacapy/om'
 
+/** Options for `Server`. `path` is the URL prefix of every endpoint; `model` configures the `ModelManager`. */
 export interface ServerConfig {
   path: string
   port?: number

@@ -25,7 +25,8 @@ data: {
 `{ src: 'container', srcPath: 'response' }` gives your method the Express
 response object.
 
-Validation uses [@datacapy/schema](../../schema/README.md). A failure returns
-**403** with `{ "validationErrors": { field: [messages] } }`. This check runs
-before the access rules, so an unauthorised caller who sends invalid data sees
-the validation error, not a 401.
+Validation uses
+[@datacapy/schema](https://github.com/datacapy/datacapy/blob/master/package/schema/README.md).
+A failure returns **403** with `{ "validationErrors": { field: [messages] } }`.
+This check runs before the access rules, so an unauthorised caller who sends
+invalid data sees the validation error, not a 401.

@@ -77,6 +77,7 @@ export class ModelManager {
     return this.dataSourceManager.dynamicRepos
   }
 
+  /** Registers what is in `options`. Nothing connects until `init`. */
   constructor(options?: ModelManagerConfig) {
     this.config = options ? options : {}
     this.config.dataSources = this.config.dataSources
@@ -124,6 +125,7 @@ export class ModelManager {
     this.dataSourceManager.logger = logger
   }
 
+  /** Adds a hook run by `init`. Stages: the default and `'00-init'` run before datasources load, `'99-final'` after services. */
   addInitialiser(initialiser, stage?: string) {
     stage = stage ? stage : 'default'
     if (this.initialisers[stage] === undefined) {
@@ -268,6 +270,7 @@ export class ModelManager {
     this.repos[repo.getName()] = repo
   }
 
+  /** Returns a registered repo by name, or `undefined` if none has that name. */
   getRepo<T>(name): Repo<T> {
     return this.repos[name]
   }
@@ -282,6 +285,7 @@ export class ModelManager {
     this.services[service.getName()] = service
   }
 
+  /** Returns a registered service by name, or `undefined` if none has that name. */
   getService(name): Service {
     return this.services[name]
   }
@@ -416,6 +420,10 @@ export class ModelManager {
     )
   }
 
+  /**
+   * Connects the datasources, then initialises schemas, repos (creating indexes) and services.
+   * Await it before using any repo or service. Calling it again does nothing.
+   */
   async init() {
     if (!this.initialised) {
       await this.runInitialisers()
@@ -432,6 +440,7 @@ export class ModelManager {
     return this
   }
 
+  /** Runs the shutdown handlers and closes every datasource. */
   async shutdown() {
     // Should down should be in reverse order of init
     await this.runShutdownHandlers('99-final')

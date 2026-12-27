@@ -1,6 +1,7 @@
 import { QuerySelection } from 'data-source/interface'
 import { SchemaUtility } from '@datacapy/schema'
 import { RepoQueryOptions } from './query-options'
+import { RepoErrorValidation } from './error'
 // Type only: repo.ts imports this file, so a value import would be a cycle
 import type { Repo } from './repo'
 
@@ -40,14 +41,14 @@ export class RepoQueryGuard {
     return { ...query, ...notDeletedFilter }
   }
 
-  // Warns (never throws) when a query filters on a top-level key absent from the repo's schema -
-  // most often a field left behind by a schema-field-removal refactor, which would otherwise
-  // silently zero-match every document with no error. Runs independent of `skipValidation`
-  // (unlike validateQuery above) since the call sites most likely to carry this bug are exactly
-  // the ones that pass skipValidation for performance. Dev/test only - never active in production,
-  // and never blocks the query even when it fires.
+  // Reports a query that filters on a top-level key absent from the repo's schema - most often a
+  // field left behind by a schema-field-removal refactor, which would otherwise silently zero-match
+  // every document. Independent of `skipValidation`, since the call sites most likely to carry this
+  // bug are the ones that pass it for performance. By default it only warns, outside production, on
+  // reads. With `unknownQueryKeys: 'error'` it throws, in every environment.
   warnUnknownQueryKeys(query: QuerySelection): void {
-    if (process.env.NODE_ENV === 'production') return
+    const strict = this.repo.config.unknownQueryKeys === 'error'
+    if (!strict && process.env.NODE_ENV === 'production') return
     if (!this.repo.schema || typeof this.repo.schema.getSpec !== 'function')
       return
 
@@ -77,11 +78,23 @@ export class RepoQueryGuard {
         this.repo.config.allowedQueryFields || []
       ).includes(rootField)
       if (!isSchemaField && !isAllowedField) {
+        if (strict) {
+          throw new RepoErrorValidation({
+            [key]: [`Query key "${key}" is not a schema field`],
+          })
+        }
         this.repo.logger?.warn?.(
           `Repo(${this.repo.config.name}): query key "${key}" is not a schema field on this repo - ` +
             `possible stale filter left over from a schema change`
         )
       }
+    }
+  }
+
+  // Writes and grouped reads are only checked in strict mode, so warn mode behaves as before
+  rejectUnknownQueryKeys(query: QuerySelection): void {
+    if (this.repo.config.unknownQueryKeys === 'error') {
+      this.warnUnknownQueryKeys(query)
     }
   }
 

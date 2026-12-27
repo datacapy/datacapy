@@ -20,6 +20,13 @@ type Idable<T> = {
   _id?: IdValue
 } & T
 
+/**
+ * Test double for unit tests (`type: 'mock'`), not a working database.
+ *
+ * Reads filter the data you seed it with. Writes are only recorded, in `dataInsert` and `dataUpdate`:
+ * they do not change what later reads return, and the counts they report are fixed values. Indexes
+ * are not created, so unique constraints are not enforced.
+ */
 export class DataSourceMock implements DataSourceInterface {
   data: any
   dataInsert: any[]

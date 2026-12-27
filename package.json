@@ -36,7 +36,9 @@
     "build:codegen": "pnpm --filter @datacapy/codegen build",
     "test:codegen": "pnpm --filter @datacapy/codegen test",
     "format:codegen": "pnpm --filter @datacapy/codegen format",
-    "typecheck:codegen": "pnpm --filter @datacapy/codegen typecheck"
+    "typecheck:codegen": "pnpm --filter @datacapy/codegen typecheck",
+    "check:docs": "./scripts/check-package-docs.sh",
+    "check:examples": "./scripts/check-examples.sh"
   },
   "config": {
     "commitizen": {

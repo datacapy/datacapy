@@ -320,15 +320,16 @@ See [Testing](testing.md) for more details.
 
 ## Related Files
 
-- **[src/data-source/context.ts](../src/data-source/context.ts)** -
+- **[src/data-source/context.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/context.ts)** -
   DataSourceContext implementation
-- **[src/data-source-manager.ts](../src/data-source-manager.ts)** - Lookup
-  registration and resolution
-- **[src/model-manager.ts](../src/model-manager.ts)** - Public API delegation
-- **[src/data-source/registry.ts](../src/data-source/registry.ts)** - Connection
-  pool management
-- **[src/data-source/index.ts](../src/data-source/index.ts)** - DataSourceLookup
-  interface
+- **[src/data-source-manager.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source-manager.ts)** -
+  Lookup registration and resolution
+- **[src/model-manager.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/model-manager.ts)** -
+  Public API delegation
+- **[src/data-source/registry.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/registry.ts)** -
+  Connection pool management
+- **[src/data-source/index.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/index.ts)** -
+  DataSourceLookup interface
 
 ## See Also
 

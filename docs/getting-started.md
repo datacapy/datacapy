@@ -19,7 +19,7 @@ Four pieces:
 
 ```bash
 pnpm add @datacapy/server @datacapy/schema express
-pnpm add -D @datacapy/codegen tsx typescript @types/express @types/node
+pnpm add -D @datacapy/codegen tsx typescript@6 @types/express @types/node
 ```
 
 Express is an optional peer dependency of `@datacapy/server`, so install it yourself (or use Hono, see

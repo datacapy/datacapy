@@ -38,6 +38,7 @@ export interface SchemaQuery {
   [key: string]: SchemaQuery | Array<SchemaQuery> | any
 }
 
+/** A validation and casting schema. Build the spec with `SchemaBuilder` and pass the builder in. */
 export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
   /** Type-only: the schema spec this schema was built from. Read by `Infer`. */
   declare readonly _spec: S
@@ -273,6 +274,10 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
     return this.getTransientProcessor().stripFunctions(obj)
   }
 
+  /**
+   * Validates a whole document, or an array of them, casting values to their declared types.
+   * Resolves with `{ isValid, errors }`: it does not throw for invalid data.
+   */
   async validate(
     object: any,
     config?: SchemaConfig
@@ -280,6 +285,7 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
     return this.getValidationRunner().validate(object, config)
   }
 
+  /** Validates only the given paths, as for an update. Fields not named are not required. */
   async validatePaths(
     paths: SchemaPaths | Array<SchemaPaths>,
     config?: SchemaConfig,
@@ -288,6 +294,7 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
     return this.getValidationRunner().validatePaths(paths, config, meta)
   }
 
+  /** Validates a MongoDB style query against the field types. */
   async validateQuery(
     query: any,
     config?: SchemaConfig
@@ -295,6 +302,7 @@ export class Schema<S = any> implements HasSpec<S>, HasBuilderFields<S> {
     return this.getValidationRunner().validateQuery(query, config)
   }
 
+  /** Removes `private()` fields. Use mode `'read'` for output and `'write'` for client input. */
   filterPrivate(object: any, mode?: boolean | string, iteratorType?: string) {
     this.init()
     return this.getFieldPrivateFilter().filterPrivate(

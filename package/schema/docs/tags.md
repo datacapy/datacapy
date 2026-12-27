@@ -2,8 +2,8 @@
 
 Tags describe schema rules on a TypeScript interface. They are type-only:
 nothing exists at runtime and nothing is added to the bundle. A generator
-([`@datacapy/codegen`](../../codegen/README.md)) reads them and writes the
-matching `sb.schema(...)` module.
+([`@datacapy/codegen`](https://github.com/datacapy/datacapy/blob/master/package/codegen/README.md))
+reads them and writes the matching `sb.schema(...)` module.
 
 ```ts
 import type { tagsSchema as t } from '@datacapy/schema'
@@ -47,9 +47,9 @@ The tags are also flat exports of the `@datacapy/schema/tags` subpath:
 
 Arguments must be literal types. In the generated chain the tags appear in a
 fixed order, listed in the
-[type mapping](../../codegen/docs/type-mapping.md#chain-order). Presence follows
-the key: a non-optional key without `Default` or `Init` becomes `required()`;
-`key?: T & Default<V>` becomes `.default(V).optional()`.
+[type mapping](https://github.com/datacapy/datacapy/blob/master/package/codegen/docs/type-mapping.md#chain-order).
+Presence follows the key: a non-optional key without `Default` or `Init` becomes
+`required()`; `key?: T & Default<V>` becomes `.default(V).optional()`.
 
 ## Exactness checks
 
@@ -64,8 +64,8 @@ const _check: AssertSchema<SchemaNote, NoteData> = true // fails to compile on d
 
 Use them to verify a hand-written schema against its interface, which is also
 the first step of adopting tags (see the
-[guide](../../codegen/docs/guide.md#adopt-one-schema-at-a-time)). The generator
-emits the same check at the end of each file.
+[guide](https://github.com/datacapy/datacapy/blob/master/package/codegen/docs/guide.md#adopt-one-schema-at-a-time)).
+The generator emits the same check at the end of each file.
 
 ## Semantics
 
@@ -118,4 +118,4 @@ type Plain = SpecFor<NoteData> // { title: string; closedAt: Date | null }
 
 `SpecFor` drops the tags, so `Plain` is what the schema infers and what
 `AssertSchema` compares against. The generated chain for each property is in the
-[type mapping](../../codegen/docs/type-mapping.md#presence-and-nullability).
+[type mapping](https://github.com/datacapy/datacapy/blob/master/package/codegen/docs/type-mapping.md#presence-and-nullability).

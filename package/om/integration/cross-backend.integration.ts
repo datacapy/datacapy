@@ -8,6 +8,7 @@ import {
   ModelManager,
   Repo,
   RepoRelationBuilder as relb,
+  RepoIndexBuilder as repib,
   Schema,
   SchemaBuilder as sb,
 } from '../dist/index'
@@ -25,6 +26,8 @@ const MYSQL = {
   // The throwaway container is reached over plain TCP on localhost.
   allowPublicKeyRetrieval: true,
 }
+import { DataSourceMysql } from '../dist/data-source/mysql'
+
 const MONGO_URL = `${process.env.DATACAPY_TEST_MONGO_URL ?? 'mongodb://127.0.0.1:27018'}/datacapy_cross_backend_test`
 
 type Backend = 'mysql' | 'mongodb'
@@ -101,6 +104,62 @@ async function shutdownAfterClean(
   } finally {
     await modelManager.shutdown()
   }
+}
+
+for (const backend of BACKENDS) {
+  describe(`inferred date index, ${backend} backend`, () => {
+    interface Visit {
+      _id?: string
+      seenAt?: Date
+    }
+    let modelManager: ModelManager
+    let repo: Repo<Visit>
+
+    before(async () => {
+      modelManager = await managerWith(
+        [{ name: 'db', type: backend }],
+        [
+          new Repo<Visit>({
+            name: 'xb_visit',
+            dataSource: 'db',
+            schema: sb.schema('xb_visit').shape({
+              _id: sb.string(),
+              seenAt: sb.date(),
+            }),
+            indexes: { seenAt: repib.asc('seenAt') },
+          } as never),
+        ]
+      )
+      repo = modelManager.getRepo<Visit>('xb_visit')
+      await clean(modelManager, ['xb_visit'])
+    })
+    after(() => shutdownAfterClean(modelManager, ['xb_visit']))
+
+    it('creates the index and answers a range query', async () => {
+      await repo.insertMany([
+        { _id: 'old', seenAt: new Date('2024-01-01T00:00:00.000Z') },
+        { _id: 'new', seenAt: new Date('2025-01-01T00:00:00.000Z') },
+      ])
+      const found = await repo.find({
+        seenAt: { $gte: new Date('2024-06-01T00:00:00.000Z') },
+      })
+      assert.deepEqual(
+        Array.from(found, (visit) => visit._id),
+        ['new']
+      )
+    })
+
+    it('makes a date column on MySQL', { skip: backend !== 'mysql' }, () =>
+      repo.withDataSource(undefined, async (dataSource) => {
+        const [rows] = await (dataSource as DataSourceMysql).execute(
+          `SELECT COLUMN_TYPE AS type FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'xb_visit'
+            AND COLUMN_NAME = 'gen_seenAt'`
+        )
+        assert.equal(rows[0].type, 'datetime(3)')
+      })
+    )
+  })
 }
 
 for (const backend of BACKENDS) {

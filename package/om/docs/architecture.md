@@ -132,26 +132,27 @@ RelationAbstract (base)
 
 ### Relation System
 
-- **[src/repo-populator.ts](../src/repo-populator.ts)** - Main orchestrator for
-  populating relations
-- **[src/repo-populator/relation/abstract.ts](../src/repo-populator/relation/abstract.ts)** -
+- **[src/repo/populator/index.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/repo/populator/index.ts)** -
+  Main orchestrator for populating relations
+- **[src/repo/populator/relation/abstract.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/repo/populator/relation/abstract.ts)** -
   Base class with shared logic
-- **[src/repo-populator/relation/has-abstract.ts](../src/repo-populator/relation/has-abstract.ts)** -
+- **[src/repo/populator/relation/has-abstract.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/repo/populator/relation/has-abstract.ts)** -
   Base for `hasOne`, `hasMany` relations
-- **[src/repo-populator/relation/belongs-to-abstract.ts](../src/repo-populator/relation/belongs-to-abstract.ts)** -
+- **[src/repo/populator/relation/belongs-to-abstract.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/repo/populator/relation/belongs-to-abstract.ts)** -
   Base for `belongsToOne`, `belongsToMany` relations
 
 ### DataSource System
 
-- **[src/data-source/context.ts](../src/data-source/context.ts)** -
+- **[src/data-source/context.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/context.ts)** -
   DataSourceContext implementation
-- **[src/data-source-manager.ts](../src/data-source-manager.ts)** - Lookup
-  registration and resolution
-- **[src/model-manager.ts](../src/model-manager.ts)** - Public API delegation
-- **[src/data-source/registry.ts](../src/data-source/registry.ts)** - Connection
-  pool management
-- **[src/data-source/index.ts](../src/data-source/index.ts)** - DataSourceLookup
-  interface
+- **[src/data-source-manager.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source-manager.ts)** -
+  Lookup registration and resolution
+- **[src/model-manager.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/model-manager.ts)** -
+  Public API delegation
+- **[src/data-source/registry.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/registry.ts)** -
+  Connection pool management
+- **[src/data-source/index.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/index.ts)** -
+  DataSourceLookup interface
 
 ## Next Steps
 
@@ -161,3 +162,11 @@ RelationAbstract (base)
   support
 - [Update Operators](update-operators.md) - Supported `$set`, `$push`, `$pull`,
   and other update operators
+
+## Design decisions
+
+- **All joins are composite key joins.** Single keys go through the same path,
+  so a change to relation logic must work for both.
+- **Datasource contexts name their datasource.** There is no wildcard fallback,
+  to prevent misrouting.
+- **Each dynamic datasource registers its own lookup.**

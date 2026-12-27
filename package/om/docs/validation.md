@@ -9,7 +9,8 @@ for document schemas.
 
 Define document structure as a set of fields and embedded documents with the
 schema builder (`sb`). See the
-[schema builder reference](../../schema/docs/builder.md) for every method.
+[schema builder reference](https://github.com/datacapy/datacapy/blob/master/package/schema/docs/builder.md)
+for every method.
 
 ```typescript
 import { Schema, SchemaBuilder as sb } from '@datacapy/om'
@@ -72,7 +73,7 @@ zipCode: sb.string().regex(/^\d{5}(-\d{4})?$/)
 
 The builder has no method for comparing a field with another field. Use a custom
 rule (below) or the plain `equality` option; see
-[schema validation](../../schema/docs/validation.md#matching-another-field).
+[schema validation](https://github.com/datacapy/datacapy/blob/master/package/schema/docs/validation.md#matching-another-field).
 
 ### email
 
@@ -167,14 +168,11 @@ Validation errors include:
 
 ```typescript
 try {
-  await repo.insert(data)
+  await repo.insertOne(data)
 } catch (error) {
-  if (error.isValidationError) {
-    console.log(error.fields)
-    // {
-    //   email: 'Invalid email format',
-    //   age: 'Must be between 0 and 120'
-    // }
+  if (error instanceof RepoErrorValidation) {
+    console.log(error.validationErrors)
+    // { email: ['email is not a valid email address'] }
   }
 }
 ```

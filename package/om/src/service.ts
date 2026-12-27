@@ -8,6 +8,21 @@ export interface ServiceConfig {
   services?: { [key: string]: Service } | Array<Service>
 }
 
+/**
+ * Base class for application logic. `ModelManager` injects every registered repo and service.
+ *
+ * ```ts
+ * class ServiceBook extends Service {
+ *   constructor() {
+ *     super({ name: 'book' })
+ *   }
+ *
+ *   async forAuthor(authorId: string) {
+ *     return this.getRepo<RepoBook>('book').find({ authorId })
+ *   }
+ * }
+ * ```
+ */
 export class Service {
   config: ServiceConfig
   name: string
@@ -16,6 +31,7 @@ export class Service {
   logger: Logger
   modelManager?: any // ModelManager instance for dynamic datasource initialization
 
+  /** `name` is required unless you subclass: services are looked up by name. */
   constructor(options?: ServiceConfig) {
     this.config = options ? options : {}
     this.config.model = this.config.model ? this.config.model : {} // The main config is injected here
@@ -41,11 +57,13 @@ export class Service {
     this.modelManager = modelManager
   }
 
+  /** Called once by `ModelManager.init`, after repos are ready. Override for async set-up. */
   init() {
     // This method might need to do async work at some point we return a promise
     return Promise.resolve()
   }
 
+  /** The registration name. Throws if it is the bare default, `'Service'`. */
   getName(): string {
     // If service name == 'Service' then we are most likely using the name of the default service constructor.
     // This can cause problems because services are referred to by name in the model and if we have multiple
@@ -62,6 +80,7 @@ export class Service {
     this.repos[repo.getName()] = repo
   }
 
+  /** Returns a registered repo by name, or `undefined` if none has that name. */
   getRepo<T extends Repo<any>>(name): T {
     return this.repos[name] as T
   }
@@ -76,6 +95,7 @@ export class Service {
     this.services[service.getName()] = service
   }
 
+  /** Returns a registered service by name, or `undefined` if none has that name. */
   getService<T extends Service>(name): T {
     return (name == this.name ? this : this.services[name]) as T
   }

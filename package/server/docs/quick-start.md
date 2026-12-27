@@ -8,7 +8,7 @@ Express is an optional peer dependency, so install it with the server, plus
 
 ```bash
 pnpm add @datacapy/server express
-pnpm add -D @datacapy/codegen tsx typescript @types/express @types/node
+pnpm add -D @datacapy/codegen tsx typescript@6 @types/express @types/node
 ```
 
 Tell the generator where the services are, in `datacapy.config.json`:
@@ -123,7 +123,7 @@ POST /api/note  {"text":"hi"}    (X-User: sam) 200 {"id":2,"text":"hi","owner":"
 
 To write the config by hand instead of generating it, see
 [API configs](api-configs.md). All tags:
-[endpoint generator](../../codegen/docs/endpoints.md).
+[endpoint generator](https://github.com/datacapy/datacapy/blob/master/package/codegen/docs/endpoints.md).
 
 The URL is `server path + service path + endpoint path`: `/api` + `/note` +
 `/:id`. The service path defaults to the kebab-case service name (`noteBook`

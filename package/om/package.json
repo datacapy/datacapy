@@ -68,7 +68,9 @@
   },
   "files": [
     "/dist",
-    "/tsconfig.json"
+    "/tsconfig.json",
+    "/docs",
+    "/CHANGELOG.md"
   ],
   "lint-staged": {
     "**/*": "prettier --write --ignore-unknown"

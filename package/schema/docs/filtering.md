@@ -34,7 +34,8 @@ sb.string().default(() => crypto.randomUUID())
 
 Object fields default to `{}` and array fields to `[]` without any
 configuration. A `String` field named `_id` defaults to a new
-[`@datacapy/id`](../../id/README.md) value.
+[`@datacapy/id`](https://github.com/datacapy/datacapy/blob/master/package/id/README.md)
+value.
 
 ## String filters
 

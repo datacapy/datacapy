@@ -1,6 +1,8 @@
 # @datacapy/codegen
 
-Generates DataCapy schemas from TypeScript interfaces that carry [type tags](../schema/docs/tags.md). The interface is the only hand-edited input; the `*.schema.ts` module beside it is generated, checked in, and ends with a compile-time check that it infers exactly the interface.
+**Coding agents:** start with the [agent guide](docs/agent-guide.md).
+
+Generates DataCapy schemas from TypeScript interfaces that carry [type tags](https://github.com/datacapy/datacapy/blob/master/package/schema/docs/tags.md). The interface is the only hand-edited input; the `*.schema.ts` module beside it is generated, checked in, and ends with a compile-time check that it infers exactly the interface.
 
 ```ts
 /** @schema note construct=Note strict */
@@ -67,14 +69,14 @@ All paths are relative to the file.
 
 ## Documentation
 
-| Page                                                                             | Content                                                                                |
-| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [Guide](docs/guide.md)                                                           | Interface to generated schema, CI and pre-commit wiring, adopting one schema at a time |
-| [Type mapping](docs/type-mapping.md)                                             | Supported types, presence rules, chain order, unsupported constructs and errors        |
-| [Endpoint configs](docs/endpoints.md)                                            | Generate `ServerApiConfig` from tagged service classes                                 |
-| [Architecture](docs/architecture.md)                                             | Pipeline, class roles, adding a tag, tests                                             |
-| [Type tags](../schema/docs/tags.md)                                              | What each tag means                                                                    |
-| [Decision record](../../docs/decisions/2026/2026-11-12_tag-schema-generation.md) | Why the interface is the source of truth                                               |
+| Page                                                                                                                        | Content                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [Guide](docs/guide.md)                                                                                                      | Interface to generated schema, CI and pre-commit wiring, adopting one schema at a time |
+| [Type mapping](docs/type-mapping.md)                                                                                        | Supported types, presence rules, chain order, unsupported constructs and errors        |
+| [Endpoint configs](docs/endpoints.md)                                                                                       | Generate `ServerApiConfig` from tagged service classes                                 |
+| [Architecture](docs/architecture.md)                                                                                        | Pipeline, class roles, adding a tag, tests                                             |
+| [Type tags](https://github.com/datacapy/datacapy/blob/master/package/schema/docs/tags.md)                                   | What each tag means                                                                    |
+| [Decision record](https://github.com/datacapy/datacapy/blob/master/docs/decisions/2026/2026-11-12_tag-schema-generation.md) | Why the interface is the source of truth                                               |
 
 ## Marker options
 

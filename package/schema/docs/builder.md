@@ -181,7 +181,8 @@ Shorthand also works in plain specs: `age: Number` is the same as
 ## Inferring types
 
 To write the interface first and generate the schema from it, see
-[type tags](tags.md) and the [codegen guide](../../codegen/docs/guide.md).
+[type tags](tags.md) and the
+[codegen guide](https://github.com/datacapy/datacapy/blob/master/package/codegen/docs/guide.md).
 
 The schema is the single source of a model's data type. `Infer` reads it, so the
 type is not written a second time:

@@ -12,6 +12,11 @@ export class SourceHost {
   constructor(private readonly config: SourceHostConfig) {}
 
   createProgram(): ts.Program {
+    if (!ts.sys) {
+      throw new Error(
+        `datacapy-gen needs TypeScript 5 or 6: ${ts.version} has no compiler API. Install typescript@6.`,
+      )
+    }
     const read = ts.readConfigFile(this.config.tsconfig, ts.sys.readFile)
     if (read.error) {
       throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, '\n'))

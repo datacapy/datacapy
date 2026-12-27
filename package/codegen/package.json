@@ -41,7 +41,9 @@
     "typescript": "^6.0.3"
   },
   "files": [
-    "/dist"
+    "/dist",
+    "/docs",
+    "/CHANGELOG.md"
   ],
   "publishConfig": {
     "access": "public"
