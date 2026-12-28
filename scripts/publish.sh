@@ -15,11 +15,12 @@ set -euo pipefail
 #   ./scripts/publish.sh             the same, then confirm and publish for real
 #   --allow-first-major=<package>[,<package>...]   permit a package's first 1.0.0 release
 #
-# A real publish needs an npm granular access token with read/write on @datacapy and
-# "Bypass two-factor authentication" ticked (npm rejects 2FA-less publishes otherwise).
-# Set NPM_TOKEN, or the script prompts for it (input hidden). The token is written to a
-# throwaway 0600 npmrc that is deleted on exit; ~/.npmrc is never touched. A dry run uses
-# your existing npm login instead.
+# A real publish needs an npm token with publish access to @datacapy. If your account
+# requires 2FA for publishing, use a granular access token with "Bypass two-factor
+# authentication" ticked. Set NPM_TOKEN, or the script reuses the token from your npm login
+# config, or prompts for one (input hidden) when no token is configured. The token is written
+# to a throwaway 0600 npmrc that is deleted on exit; ~/.npmrc is never modified. A dry run
+# uses your existing npm login instead.
 
 cd "$(dirname "$0")/.."
 
@@ -58,11 +59,17 @@ fi
 
 if [[ "$DRY_RUN" == false ]]; then
   if [[ -z "${NPM_TOKEN:-}" ]]; then
+    CONFIGURED_TOKEN=$(npm config get //registry.npmjs.org/:_authToken 2>/dev/null || true)
+    if [[ -n "$CONFIGURED_TOKEN" && "$CONFIGURED_TOKEN" != "undefined" ]]; then
+      NPM_TOKEN="$CONFIGURED_TOKEN"
+    fi
+  fi
+  if [[ -z "${NPM_TOKEN:-}" ]]; then
     read -r -s -p "npm access token (input hidden): " NPM_TOKEN
     echo
   fi
-  if [[ -z "$NPM_TOKEN" ]]; then
-    echo "No npm token provided." >&2
+  if [[ -z "${NPM_TOKEN:-}" ]]; then
+    echo "No npm token provided. Run 'npm login' or pass NPM_TOKEN." >&2
     exit 1
   fi
   TMP_NPMRC=$(mktemp)
@@ -84,8 +91,8 @@ if [[ "$BRANCH" != "master" ]]; then
   exit 1
 fi
 
-if ! NPM_USER=$(npm whoami 2>/dev/null); then
-  echo "Not logged in to npm. Run 'npm login' first." >&2
+if ! NPM_USER=$(npm whoami); then
+  echo "npm rejected the access token. Run 'npm login', or pass a valid NPM_TOKEN (with 2FA bypass if your account requires it)." >&2
   exit 1
 fi
 echo "npm user: $NPM_USER"
