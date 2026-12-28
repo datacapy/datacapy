@@ -11,7 +11,10 @@ import { ServerApiConfig } from '../api-config'
 import { EndpointPathChecker } from './endpoint-path-check'
 import ServerAcl from '../acl'
 import { ServerRemoteObject } from '../remote-object'
-import { ErrorTranslator } from '../remote-object/interfaces'
+import {
+  ErrorTranslator,
+  RequestLogFormatter,
+} from '../remote-object/interfaces'
 import type { HttpAdaptor } from '../adaptor/types'
 
 /**
@@ -33,6 +36,7 @@ export class EndpointRegistrar implements EndpointRegistrarInterface {
   private apiConfigRegistry: ApiConfigRegistryInterface
   private logger: LoggerInterface
   private errorTranslator?: ErrorTranslator
+  private requestLogFormatter?: RequestLogFormatter
   private pathChecker = new EndpointPathChecker()
 
   constructor(
@@ -47,6 +51,10 @@ export class EndpointRegistrar implements EndpointRegistrarInterface {
     this.aclRegistry = aclRegistry
     this.apiConfigRegistry = apiConfigRegistry
     this.logger = logger
+  }
+
+  setRequestLogFormatter(formatter?: RequestLogFormatter): void {
+    this.requestLogFormatter = formatter
   }
 
   registerEndpoints(): void {
@@ -132,6 +140,7 @@ export class EndpointRegistrar implements EndpointRegistrarInterface {
     )
     remote.setLogger(this.logger)
     remote.setErrorTranslator(this.errorTranslator)
+    remote.setRequestLogFormatter(this.requestLogFormatter)
     remote.setAcl(acl)
     remote.registerRoutes(this.adaptor)
   }

@@ -156,9 +156,11 @@ unknown id 404.
 - The server may add `aclContext` and `aclConditions` to the method's argument.
   Pick the fields you write instead of saving the whole object.
 - Pass `filterPrivate: true` when reading for, or writing from, a client.
-- Failed requests are logged with their headers, including `Authorization`.
-  Supply a logger that redacts them with `server.setLogger` before using real
-  credentials.
+- Failed requests log a sanitised request only: `method`, `path` without its
+  query string, `params`, `ip`, query key names and the `user-agent`,
+  `content-type`, `content-length` and `x-request-id` headers. Cookies, bodies
+  and all other headers are dropped. Call `server.setRequestLogFormatter` before
+  `init()` to log your own redacted body.
 
 ## Look next
 

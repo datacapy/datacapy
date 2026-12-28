@@ -33,13 +33,4 @@ export class ExpressAppManager implements ExpressAppManagerInterface {
   mountRouter(path: string): void {
     this.app.use(path, this.router)
   }
-
-  setupErrorHandler(logger: LoggerInterface): void {
-    this.logger = logger
-    this.app.use((err, req, res, next) => {
-      this.logger.error({ err, req, res })
-      res.status(500).send('Something broke!')
-      next()
-    })
-  }
 }

@@ -11,7 +11,11 @@ import {
   ApiConfigRegistry,
   EndpointRegistrar,
 } from './server/index'
-import { ErrorTranslator } from './remote-object/interfaces'
+import {
+  ErrorTranslator,
+  RequestInterface,
+  RequestLogFormatter,
+} from './remote-object/interfaces'
 import type {
   Handler,
   HttpAdaptor,
@@ -21,6 +25,7 @@ import type {
   TrustProxyConfig,
 } from './adaptor/types'
 import { registerShutdownSignals } from './server/shutdown-signals'
+import { RequestLogSanitiser } from './request-log-sanitiser'
 
 /**
  * Server - Orchestrates server components following SOLID principles
@@ -45,6 +50,8 @@ export class Server {
   private aclRegistry: AclRegistry
   private apiConfigRegistry: ApiConfigRegistry
   private endpointRegistrar: EndpointRegistrar
+  private requestLogFormatter?: RequestLogFormatter
+  private readonly requestLogSanitiser = new RequestLogSanitiser()
 
   constructor(options?: ServerConfig, modelManager?: ModelManager) {
     // Create components in dependency order
@@ -177,6 +184,13 @@ export class Server {
     return this
   }
 
+  /** Returns the shape logged for a failing request. Defaults to the allowlisted RequestLogSanitiser shape. */
+  setRequestLogFormatter(formatter?: RequestLogFormatter): this {
+    this.requestLogFormatter = formatter
+    this.endpointRegistrar.setRequestLogFormatter(formatter)
+    return this
+  }
+
   /**
    * Initialises the model, registers the endpoints and mounts the router under `config.path`.
    * Anything added afterwards is not registered.
@@ -201,7 +215,14 @@ export class Server {
       await this.lifecycleManager.runInitialisers('04-router-mounted', this)
 
       this.adaptor.setErrorHandler((err, req, res, next) => {
-        this.logger.error({ err, req, res })
+        const error = this.requestLogSanitiser.sanitiseError(err)
+        this.logger.error({
+          errorName: error.name,
+          errorMessage: error.message,
+          errorStack: error.stack,
+          errorCode: error.code,
+          req: this.requestLog(req),
+        })
         // Body parser errors carry a 4xx status: the request was at fault, not the server
         const status = Number((err as { status?: unknown })?.status)
         if (status >= 400 && status < 500) {
@@ -216,6 +237,12 @@ export class Server {
 
       this.initialised = true
     }
+  }
+
+  private requestLog(req: RequestInterface): unknown {
+    return this.requestLogFormatter
+      ? this.requestLogFormatter(req)
+      : this.requestLogSanitiser.sanitiseRequest(req)
   }
 
   async runInitialisers(stage?: string) {

@@ -4,8 +4,10 @@ import {
   RequestInterface,
   ResponseInterface,
   ErrorTranslator,
+  RequestLogFormatter,
 } from './interfaces'
 import { ServerApiConfigEndpointResponse } from '../api-config'
+import { RequestLogSanitiser } from '../request-log-sanitiser'
 
 /**
  * Responsible for handling endpoint errors and error logging
@@ -15,10 +17,18 @@ export class ErrorHandler {
   private logger: LoggerInterface
   private errorTranslator?: ErrorTranslator
   private exposeErrorDetails: boolean
+  private isInTest: boolean
+  private requestLogFormatter?: RequestLogFormatter
+  private readonly requestLogSanitiser = new RequestLogSanitiser()
 
-  constructor(logger: LoggerInterface, exposeErrorDetails = false) {
+  constructor(
+    logger: LoggerInterface,
+    exposeErrorDetails = false,
+    isInTest = typeof global.it === 'function'
+  ) {
     this.logger = logger
     this.exposeErrorDetails = exposeErrorDetails
+    this.isInTest = isInTest
   }
 
   /**
@@ -45,6 +55,10 @@ export class ErrorHandler {
    */
   setErrorTranslator(errorTranslator: ErrorTranslator): void {
     this.errorTranslator = errorTranslator
+  }
+
+  setRequestLogFormatter(formatter?: RequestLogFormatter): void {
+    this.requestLogFormatter = formatter
   }
 
   /**
@@ -133,27 +147,18 @@ export class ErrorHandler {
     method: string,
     statusCode?: number
   ): void {
-    const isInTest = typeof global.it === 'function'
-
     if (
-      !isInTest &&
+      !this.isInTest &&
       // eslint-disable-next-line
       // @ts-ignore
       (err.ref == undefined || err.logged || !errorHandled)
     ) {
-      const errorMessage =
-        err?.message || err?.toString?.() || String(err) || 'Unknown error'
-      const errorStack =
-        err?.stack ||
-        (err instanceof Error ? new Error().stack : null) ||
-        'No stack trace available'
-      const errorName = err?.name || err?.constructor?.name || 'Error'
-
+      const error = this.requestLogSanitiser.sanitiseError(err)
       const errorDetails = [
         `Endpoint: ${endpointName}`,
         `Method: ${method}`,
-        `Error: ${errorName} - ${errorMessage}`,
-        `Stack: ${errorStack}`,
+        `Error: ${error.name} - ${error.message}`,
+        `Stack: ${error.stack}`,
         !errorHandled
           ? 'WARNING: Error was not handled by endpoint error config'
           : null,
@@ -166,16 +171,21 @@ export class ErrorHandler {
       this.logger?.error({
         endpoint: endpointName,
         method: method,
-        errorName: errorName,
-        errorMessage: errorMessage,
-        errorStack: errorStack,
-        errorCode: err?.code,
-        errorRef: err?.ref,
+        errorName: error.name,
+        errorMessage: error.message,
+        errorStack: error.stack,
+        errorCode: error.code,
         handled: errorHandled,
         statusCode: statusCode,
-        req: this.getMinimalRequestInfo(req),
+        req: this.requestLog(req),
       })
     }
+  }
+
+  private requestLog(req: RequestInterface): unknown {
+    return this.requestLogFormatter
+      ? this.requestLogFormatter(req)
+      : this.requestLogSanitiser.sanitiseRequest(req)
   }
 
   /**
@@ -223,23 +233,6 @@ export class ErrorHandler {
       } catch (finalErr) {
         res.status(500).end('Fatal server error')
       }
-    }
-  }
-
-  /**
-   * Extract minimal request information for logging
-   */
-  private getMinimalRequestInfo(req: RequestInterface): any {
-    return {
-      url: req.url,
-      originalUrl: req.originalUrl,
-      method: req.method,
-      query: req.query,
-      params: req.params,
-      ip: req.ip,
-      headers: req.headers,
-      cookies: req.cookies,
-      body: req.body,
     }
   }
 }

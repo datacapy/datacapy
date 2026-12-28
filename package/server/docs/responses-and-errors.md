@@ -60,6 +60,30 @@ can be async.
 server.setErrorTranslator(async (err, req) => translate(err, req.aclContext))
 ```
 
+## Error logging
+
+Failed endpoints and errors thrown in middleware are logged through
+`server.setLogger` with the error name, message, code and stack only, never the
+error object. The request is reduced by `RequestLogSanitiser`: method, path
+without its query string, `params`, `ip`, query key names, and the `user-agent`,
+`content-type`, `content-length` and `x-request-id` headers. Cookies, bodies and
+every other header are dropped.
+
+To log a different shape, for example a redacted body, set a formatter before
+`init()`:
+
+```ts
+server.setRequestLogFormatter((req) => ({
+  method: req.method,
+  path: req.url.split('?')[0],
+  bodyKeys: Object.keys(req.body ?? {}),
+}))
+```
+
+The formatter receives the raw request, so whatever it returns reaches the
+logger. Error messages and stacks can still quote values; sanitising free text
+is a separate problem.
+
 ## Sending your own response
 
 For downloads, streams or anything that is not a return value, take the response

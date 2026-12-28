@@ -45,7 +45,6 @@ export interface ExpressAppManagerInterface {
   getApp(): any // express.Application
   getRouter(): any // express.Router
   mountRouter(path: string): void
-  setupErrorHandler(logger: LoggerInterface): void
 }
 
 // HTTP Server Manager interface

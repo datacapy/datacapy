@@ -11,6 +11,7 @@ import {
   ModelManagerInterface,
   AclInterface,
   ErrorTranslator,
+  RequestLogFormatter,
 } from './remote-object/interfaces'
 import { RequestDataParser } from './remote-object/request-data-parser'
 import {
@@ -90,7 +91,8 @@ export class ServerRemoteObject {
     this.responseHandler = new ResponseHandler()
     this.errorHandler = new ErrorHandler(
       console as LoggerInterface,
-      !!this.config.server?.exposeErrorDetails
+      !!this.config.server?.exposeErrorDetails,
+      this.config.server?.isInTest
     )
     this.endpointResolver = new EndpointResolver(this.object, this.modelManager)
     this.middlewareFactory = new MiddlewareFactory(
@@ -110,6 +112,11 @@ export class ServerRemoteObject {
     if (errorTranslator) {
       this.errorHandler.setErrorTranslator(errorTranslator)
     }
+    return this
+  }
+
+  setRequestLogFormatter(formatter?: RequestLogFormatter): this {
+    this.errorHandler.setRequestLogFormatter(formatter)
     return this
   }
 

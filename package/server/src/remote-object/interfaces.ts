@@ -19,6 +19,8 @@ export type ErrorTranslator = (
   req: RequestInterface
 ) => any | Promise<any>
 
+export type RequestLogFormatter = (req: RequestInterface) => unknown
+
 export interface RequestInterface {
   url: string
   originalUrl: string
