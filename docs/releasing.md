@@ -43,7 +43,7 @@ The dry run builds, tests and lists each tarball without publishing; check that 
 Requirements:
 
 - Be on `master` with a clean tree and a valid npm login (`npm login`), or provide an access token with `NPM_TOKEN`.
-- The script uses `NPM_TOKEN` when set, otherwise the token stored by `npm login`, otherwise it prompts for one. If your account requires two-factor authentication for publishing, use a granular access token with read/write on `@datacapy` and "Bypass two-factor authentication" ticked. The token goes into a throwaway `npmrc` that is deleted on exit; `~/.npmrc` is never modified.
+- The script uses your npm login by default. If you are not logged in it prompts for an access token once. If your account requires two-factor authentication for publishing, use a granular access token with read/write on `@datacapy` and "Bypass two-factor authentication" ticked, passed as `NPM_TOKEN`. The token goes into a throwaway `npmrc` that is deleted on exit; `~/.npmrc` is never modified.
 
 ## 4. Bump the pin in veysur
 
