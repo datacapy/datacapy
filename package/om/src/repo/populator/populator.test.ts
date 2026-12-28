@@ -1,6 +1,6 @@
 import { RepoPopulator } from 'repo/populator'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('RepoPopulator', function () {
   it('should populate multiple doc paths with the same alias', async () => {
@@ -21,7 +21,7 @@ describe('RepoPopulator', function () {
       ],
     }
 
-    const dataSource = new MockDataSource(data)
+    const dataSource = new DataSourceMemory(data)
     const user = new Repo({
       name: 'user',
       relations: {

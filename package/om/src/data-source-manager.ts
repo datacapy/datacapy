@@ -1,6 +1,6 @@
 import {
   DataSourceMongodb,
-  DataSourceMock,
+  DataSourceMemory,
   DataSourceInterface,
   DataSourceMysql,
   DataSourceDynamic,
@@ -72,10 +72,13 @@ export class DataSourceManager {
           new DataSourceMongodb(options.config as any)
         )
         break
-      case 'mock':
+      case 'memory':
         return await this.initDataSource(
           options.name,
-          new DataSourceMock((options as any).data ? (options as any).data : {})
+          new DataSourceMemory(
+            (options as any).data ? (options as any).data : {},
+            (options as any).options ?? {}
+          )
         )
         break
       case 'redis':

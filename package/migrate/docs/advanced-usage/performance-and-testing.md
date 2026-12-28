@@ -7,11 +7,11 @@
 ```typescript
 // ❌ Slow - Individual updates
 for (const user of users) {
-  await repo.updateOne({ status: "active" }, { _id: user._id });
+  await repo.updateOne({ status: 'active' }, { _id: user._id })
 }
 
 // ✅ Fast - Bulk update
-await repo.updateMany({ status: "active" }, { status: { $exists: false } });
+await repo.updateMany({ status: 'active' }, { status: { $exists: false } })
 ```
 
 **Mixed-operation batching via `bulkWrite`:** `updateMany` only works when every matched document receives the _same_ update. When each document needs a distinct computed value, use `repo.bulkWrite([...])` to submit a mixed batch of `insertOne`/`updateOne`/`updateMany`/`deleteOne`/`deleteMany` operations (each touching different documents with different values) instead of one `updateOne` round trip per document. Two caveats: `bulkWrite` is `ordered`-only, so it stops and rolls back the whole batch at the first failing op, with no partial-success reporting, and on MySQL it cannot always identify which op in the batch failed if one does. It also doesn't replace pagination: `find()` still has no cursor and always resolves the full page into memory, so page through with a bounded `limit` (`skip`/`limit`) and call `bulkWrite` once per page rather than building one array for the whole collection. See [Best Practices § Don't Load Large Datasets Into Memory](../best-practices/donts.md#6-dont-load-large-datasets-into-memory) for the decision rule and a paginated example.
@@ -24,22 +24,22 @@ When the datasource is MySQL, only the operator list above is implemented: `$mul
 
 ```typescript
 export default class OptimizedIndexCreation implements DatabasePatchInterface {
-  version = "2024-02-12_1000";
-  description = "Create indexes with optimisation";
-  dataSourceName = "db";
+  version = '2024-02-12_1000'
+  description = 'Create indexes with optimisation'
+  dataSourceName = 'db'
 
   async update(modelManager: ModelManager): Promise<void> {
-    const db = modelManager.getDataSource("db");
+    const db = modelManager.getDataSource('db')
 
     // Create indexes after data is loaded, not before
     // This is faster than creating indexes first and then inserting data
 
-    console.log("Loading data...");
-    await loadLargeDataset();
+    console.log('Loading data...')
+    await loadLargeDataset()
 
-    console.log("Creating indexes (this may take a while)...");
-    await db.createIndex("users", { email: 1 }, { unique: true });
-    console.log("✓ Indexes created");
+    console.log('Creating indexes (this may take a while)...')
+    await db.createIndex('users', { email: 1 }, { unique: true })
+    console.log('✓ Indexes created')
   }
 }
 ```
@@ -48,34 +48,34 @@ export default class OptimizedIndexCreation implements DatabasePatchInterface {
 
 ```typescript
 export default class ParallelMigration implements DatabasePatchInterface {
-  version = "2024-02-13_1000";
-  description = "Parallel data migration";
-  dataSourceName = "db";
+  version = '2024-02-13_1000'
+  description = 'Parallel data migration'
+  dataSourceName = 'db'
 
   async update(modelManager: ModelManager): Promise<void> {
-    const repo = modelManager.getRepo("user");
+    const repo = modelManager.getRepo('user')
 
     // Process multiple batches in parallel
-    const batchSize = 1000;
-    const totalCount = await repo.count({});
-    const batches = Math.ceil(totalCount / batchSize);
+    const batchSize = 1000
+    const totalCount = await repo.count({})
+    const batches = Math.ceil(totalCount / batchSize)
 
-    console.log(`Processing ${totalCount} users in ${batches} batches...`);
+    console.log(`Processing ${totalCount} users in ${batches} batches...`)
 
-    const promises = [];
+    const promises = []
     for (let i = 0; i < batches; i++) {
-      const skip = i * batchSize;
-      promises.push(this.processBatch(repo, skip, batchSize));
+      const skip = i * batchSize
+      promises.push(this.processBatch(repo, skip, batchSize))
     }
 
-    await Promise.all(promises);
-    console.log(`✓ Processed ${totalCount} users`);
+    await Promise.all(promises)
+    console.log(`✓ Processed ${totalCount} users`)
   }
 
   private async processBatch(repo, skip: number, limit: number) {
-    const batch = await repo.find({}, { skip, limit });
+    const batch = await repo.find({}, { skip, limit })
     for (const user of batch) {
-      await this.processUser(user);
+      await this.processUser(user)
     }
   }
 }
@@ -83,75 +83,75 @@ export default class ParallelMigration implements DatabasePatchInterface {
 
 ## Testing Strategies
 
-### Mock DataSource
+### Memory DataSource
 
 ```typescript
-import { DataSourceMock } from "@datacapy/om";
-import { ModelManager } from "@datacapy/om";
+import { DataSourceMemory } from '@datacapy/om'
+import { ModelManager } from '@datacapy/om'
 
-describe("Migration Tests", () => {
-  it("should create indexes", async () => {
-    // Create mock datasource
-    const mockDS = new DataSourceMock({});
+describe('Migration Tests', () => {
+  it('should create indexes', async () => {
+    // Create memory datasource
+    const memoryDS = new DataSourceMemory({})
 
-    // Create ModelManager with mock
-    const modelManager = new ModelManager({});
-    modelManager.addDataSource("db", mockDS);
+    // Create ModelManager with memory
+    const modelManager = new ModelManager({})
+    modelManager.addDataSource('db', memoryDS)
 
     // Run migration
-    const migration = new InitIndexes();
-    await migration.update(modelManager);
+    const migration = new InitIndexes()
+    await migration.update(modelManager)
 
     // Verify
-    expect(mockDS.indexes).toHaveLength(3);
-  });
-});
+    expect(memoryDS.indexes.things).toHaveLength(3)
+  })
+})
 ```
 
 ### Integration Tests
 
 ```typescript
 // test/integration/migrations.test.ts
-import { MigrationManager } from "@datacapy/migrate";
-import { setupTestDatabase, teardownTestDatabase } from "./helpers";
+import { MigrationManager } from '@datacapy/migrate'
+import { setupTestDatabase, teardownTestDatabase } from './helpers'
 
-describe("Migration Integration Tests", () => {
+describe('Migration Integration Tests', () => {
   beforeEach(async () => {
-    await setupTestDatabase();
-  });
+    await setupTestDatabase()
+  })
 
   afterEach(async () => {
-    await teardownTestDatabase();
-  });
+    await teardownTestDatabase()
+  })
 
-  it("should migrate from scratch", async () => {
+  it('should migrate from scratch', async () => {
     const manager = new MigrationManager({
       modelManager: testModelManager,
-      dataSourceName: "db",
-      patchDirectory: "./migrate",
-    });
+      dataSourceName: 'db',
+      patchDirectory: './migrate',
+    })
 
-    const result = await manager.migrate();
+    const result = await manager.migrate()
 
-    expect(result.successCount).toBeGreaterThan(0);
-    expect(result.failedCount).toBe(0);
-  });
+    expect(result.successCount).toBeGreaterThan(0)
+    expect(result.failedCount).toBe(0)
+  })
 
-  it("should be idempotent", async () => {
+  it('should be idempotent', async () => {
     const manager = new MigrationManager({
       modelManager: testModelManager,
-      dataSourceName: "db",
-      patchDirectory: "./migrate",
-    });
+      dataSourceName: 'db',
+      patchDirectory: './migrate',
+    })
 
     // Run twice
-    await manager.migrate();
-    const result = await manager.migrate();
+    await manager.migrate()
+    const result = await manager.migrate()
 
     // Second run should have no patches to apply
-    expect(result.successCount).toBe(0);
-  });
-});
+    expect(result.successCount).toBe(0)
+  })
+})
 ```
 
 ## Related Documentation

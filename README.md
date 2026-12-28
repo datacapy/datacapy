@@ -141,7 +141,7 @@ minor release. Every change is recorded in each package's `CHANGELOG.md`.
 ## Documentation
 
 - [Getting started](docs/getting-started.md): one example through every layer
-- [Datasources](docs/datasources.md): MongoDB, MySQL and the mock, how MySQL maps documents, and what
+- [Datasources](docs/datasources.md): MongoDB, MySQL and the memory datasource, how MySQL maps documents, and what
   differs when you move between them
 - [Use cases](docs/use-cases.md): one API over several databases, mixed backends and moving data
 - [Query surface](docs/query-surface.md): supported operators and grouping

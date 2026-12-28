@@ -1,5 +1,5 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('updateOne()', function () {
   it('should filter private "write" fields', async () => {
@@ -17,7 +17,7 @@ describe('updateOne()', function () {
         cannotInsertThisValue: { $type: String, $filter: { private: 'write' } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.updateOne({}, updateData, { filterPrivate: true })
@@ -42,7 +42,7 @@ describe('updateOne()', function () {
         canUpdateThisValue: { $type: String, $filter: { private: 'read' } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.updateOne({}, updateData, { filterPrivate: true })
@@ -65,7 +65,7 @@ describe('updateOne()', function () {
         cannotInsertThisValue: { $type: String, $filter: { private: true } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.updateOne({}, updateData, { filterPrivate: true })
@@ -90,7 +90,7 @@ describe('updateOne()', function () {
         canUpdateThisValue: { $type: String, $filter: { private: true } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.updateOne({}, updateData)
@@ -113,7 +113,7 @@ describe('updateOne()', function () {
         string: { $type: String },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.updateOne({}, updateData, { filterPrivate: true })

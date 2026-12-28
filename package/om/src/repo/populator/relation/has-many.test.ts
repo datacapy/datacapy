@@ -1,6 +1,6 @@
 import { RelationHasMany } from 'repo/populator/relation/has-many'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 import { DataSourceContext } from 'data-source/context'
 
 describe('RelationHasMany', function () {
@@ -18,7 +18,7 @@ describe('RelationHasMany', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSource(data)
+    album.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationHasMany()
     const docs = await repoPopulator.populate(
@@ -54,7 +54,7 @@ describe('RelationHasMany', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSource(data)
+    album.dataSource = new DataSourceMemory(data)
     const find = jest.spyOn(album, 'find')
 
     const docs = await new RelationHasMany().populate(
@@ -86,7 +86,7 @@ describe('RelationHasMany', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSource(data)
+    album.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationHasMany()
     const docs = await repoPopulator.populate(
@@ -134,7 +134,7 @@ describe('RelationHasMany', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSource(data)
+    album.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationHasMany()
     const docs = await repoPopulator.populate(
@@ -185,7 +185,7 @@ describe('RelationHasMany', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSource(data)
+    album.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationHasMany()
     const docs = await repoPopulator.populate(

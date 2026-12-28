@@ -1,6 +1,6 @@
 import { RelationBelongsToOne } from 'repo/populator/relation/belongs-to-one'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('RelationBelongsToOne', function () {
   it('should populate', async () => {
@@ -12,7 +12,7 @@ describe('RelationBelongsToOne', function () {
     const user = new Repo({
       name: 'user',
     })
-    user.dataSource = new MockDataSource(data)
+    user.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToOne()
     const docs = await repoPopulator.populate(
@@ -57,7 +57,7 @@ describe('RelationBelongsToOne', function () {
     const user = new Repo({
       name: 'user',
     })
-    user.dataSource = new MockDataSource(data)
+    user.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToOne()
     const docs = await repoPopulator.populate(
@@ -101,7 +101,7 @@ describe('RelationBelongsToOne', function () {
     const user = new Repo({
       name: 'user',
     })
-    user.dataSource = new MockDataSource(data)
+    user.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToOne()
     const docs = await repoPopulator.populate(
@@ -160,7 +160,7 @@ describe('RelationBelongsToOne', function () {
     const user = new Repo({
       name: 'user',
     })
-    user.dataSource = new MockDataSource(data)
+    user.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToOne()
     const docs = await repoPopulator.populate(
@@ -201,7 +201,7 @@ describe('RelationBelongsToOne', function () {
     const business = new Repo({
       name: 'business',
     })
-    business.dataSource = new MockDataSource(data)
+    business.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToOne()
     const docsA = await repoPopulator.populate(

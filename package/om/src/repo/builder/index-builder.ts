@@ -62,7 +62,7 @@ export class RepoIndexBuilder extends RepoConfigBuilder<RepoIndexConfig> {
     return this
   }
 
-  /** Reject duplicates. The mock datasource creates no indexes, so tests against it will not catch duplicates. */
+  /** Reject duplicates on every datasource, including the memory datasource. */
   unique(): this {
     this.options.unique = true
     return this

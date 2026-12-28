@@ -53,7 +53,7 @@ Bundled datasources:
 - MySQL
 - MongoDB
 - Redis
-- An in-memory mock, for tests
+- An in-memory datasource (`type: 'memory'`), for tests and local development
 
 ### Redis queries
 
@@ -79,7 +79,7 @@ See [DataSource Context](dynamic-datasource.md) for detailed information.
 
 ## Transactions
 
-Every datasource (MySQL, MongoDB, Redis) uses checkout/lease semantics:
+Every datasource (MySQL, MongoDB, Redis, memory) uses checkout/lease semantics:
 `repo.transaction(context, fn)` checks out a dedicated transaction lease for the
 duration of `fn`, rather than sharing transaction state on a cached datasource
 instance. This means concurrent callers against the same registry-cached
@@ -90,9 +90,15 @@ evict or close a pool/connection that still has an active lease
 Each lease's shape follows its own driver's actual semantics rather than a
 forced common base class: `MysqlTransactionLease` binds a dedicated
 `PoolConnection`, `MongodbTransactionLease` binds a dedicated `ClientSession`,
-and `RedisTransactionLease` binds a dedicated pipeline. Across all three, DDL
-(`drop`/`createIndex`/`dropIndex`/`dropIndexes`) always delegates straight back
-to the parent, unscoped: DDL never participates in a transaction.
+`RedisTransactionLease` binds a dedicated pipeline, and `MemoryTransactionLease`
+works on the parent's state with a snapshot for rollback. Across all of them DDL
+(`drop`/`createIndex`/`dropIndex`/`dropIndexes`) delegates to the parent,
+unscoped: DDL never participates in a transaction.
+
+The memory datasource has no isolation between concurrent transactions: they
+share working state, so the last commit or rollback wins. Its snapshot is
+released on commit or rollback, and an open lease is closed when the parent
+`close()` runs.
 
 MongoDB transactions need a replica set (a single node is enough): on a
 standalone `mongod` the first operation in a lease fails.
@@ -109,9 +115,10 @@ for the call pattern, and `src/repo/transaction-runner.ts`
 (`RepoTransactionRunner`), `src/data-source/mysql/mysql-transaction-lease.ts`
 (`MysqlTransactionLease`),
 `src/data-source/mongodb/mongodb-transaction-lease.ts`
-(`MongodbTransactionLease`), and
-`src/data-source/redis/redis-transaction-lease.ts` (`RedisTransactionLease`) for
-the implementation.
+(`MongodbTransactionLease`), `src/data-source/redis/redis-transaction-lease.ts`
+(`RedisTransactionLease`), and
+`src/data-source/memory/memory-transaction-lease.ts` (`MemoryTransactionLease`)
+for the implementation.
 
 ## Class Hierarchy
 

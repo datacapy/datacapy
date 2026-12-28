@@ -1,7 +1,7 @@
 import ModelManager from 'model-manager'
 import Repo from 'repo'
 import Service from 'service'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 import Schema from '@datacapy/schema'
 
 describe('ModelManager', () => {
@@ -12,7 +12,7 @@ describe('ModelManager', () => {
         expect(person.dataSource).toBeUndefined()
 
         const modelManager = new ModelManager()
-        const dataSource = new MockDataSource({})
+        const dataSource = new DataSourceMemory({})
         modelManager.dataSources = { db: dataSource }
         modelManager.addRepo(person)
         await modelManager.init()
@@ -24,7 +24,7 @@ describe('ModelManager', () => {
         expect(person.config.dataSource).toBe('')
 
         const modelManager = new ModelManager()
-        const dataSource = new MockDataSource({})
+        const dataSource = new DataSourceMemory({})
         modelManager.dataSources = { db: dataSource }
         modelManager.addRepo(person)
         await modelManager.init()

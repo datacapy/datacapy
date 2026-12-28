@@ -10,6 +10,7 @@ import {
 import { MysqlSqlBuilder } from './mysql-sql-builder'
 import { MysqlQueryOperations } from './mysql-query-operations'
 import { MysqlForwardingDataSource } from './mysql-forwarding-data-source'
+import { DuplicateKeyError } from '../errors'
 // Type only: mysql.ts imports this file, so a value import would be a cycle
 import type { DataSourceMysql } from '../mysql'
 
@@ -33,7 +34,13 @@ export class MysqlTransactionLease
   ) {
     super()
     this.queryOps = new MysqlQueryOperations({
-      query: (sql, values) => connection.query(sql, values),
+      query: async (sql, values) => {
+        try {
+          return await connection.query(sql, values)
+        } catch (error) {
+          throw DuplicateKeyError.normalise(error)
+        }
+      },
       tableExists: (tableName) => parent.tableExists(tableName),
       columnExists: (tableName, columnName) =>
         parent.columnExists(tableName, columnName),

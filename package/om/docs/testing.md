@@ -62,22 +62,20 @@ describe('Dynamic datasource tests', () => {
 })
 ```
 
-## MockDataSource
+## DataSourceMemory
 
-The mock data source was extended to support `$or` queries, which are required
-for composite key matching.
+`DataSourceMemory` (`type: 'memory'`) is a stateful in-memory datasource. It
+applies reads and writes, enforces unique indexes, and releases its state on
+`close()`. See
+[src/data-source/memory.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/memory.ts).
 
-See
-[src/data-source/mock.ts](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/mock.ts)
-for implementation details.
-
-### Using MockDataSource
+### Using DataSourceMemory
 
 ```typescript
-import { MockDataSource } from '@datacapy/om'
+import { DataSourceMemory } from '@datacapy/om'
 
-const mockDataSource = new MockDataSource({
-  data: {
+const memoryDataSource = new DataSourceMemory(
+  {
     users: [
       { _id: '1', name: 'Alice', workspaceId: 'p1' },
       { _id: '2', name: 'Bob', workspaceId: 'p2' },
@@ -87,7 +85,8 @@ const mockDataSource = new MockDataSource({
       { _id: '11', title: 'Post 2', authorId: '2', workspaceId: 'p2' },
     ],
   },
-})
+  { historyLimit: 1000, maxDocuments: 100000 }
+)
 ```
 
 ### Testing Relations
@@ -98,19 +97,16 @@ describe('Relation population', () => {
   let repoUser: RepoUser
 
   beforeEach(() => {
-    const mockDataSource = new MockDataSource({
-      data: {
-        posts: [{ _id: '1', title: 'Hello', authorId: 'user1' }],
-        users: [{ _id: 'user1', name: 'Alice' }],
-      },
+    const memoryDataSource = new DataSourceMemory({
+      posts: [{ _id: '1', title: 'Hello', authorId: 'user1' }],
+      users: [{ _id: 'user1', name: 'Alice' }],
     })
 
     repoPost = new RepoPost()
     repoUser = new RepoUser()
 
-    // Configure repos to use mock datasource
-    repoPost.dataSource = mockDataSource
-    repoUser.dataSource = mockDataSource
+    repoPost.dataSource = memoryDataSource
+    repoUser.dataSource = memoryDataSource
   })
 
   it('should populate belongsToOne relation', async () => {
@@ -133,15 +129,13 @@ describe('Relation population', () => {
 
 ```typescript
 it('should match on composite keys', async () => {
-  const mockDataSource = new MockDataSource({
-    data: {
-      responses: [
-        { _id: '1', participantId: 'p1', surveyId: 's1', workspaceId: 'ws1' },
-      ],
-      participants: [
-        { _id: 'p1', surveyId: 's1', workspaceId: 'ws1', name: 'Alice' },
-      ],
-    },
+  const memoryDataSource = new DataSourceMemory({
+    responses: [
+      { _id: '1', participantId: 'p1', surveyId: 's1', workspaceId: 'ws1' },
+    ],
+    participants: [
+      { _id: 'p1', surveyId: 's1', workspaceId: 'ws1', name: 'Alice' },
+    ],
   })
 
   const responses = await repoResponse.find(
@@ -198,7 +192,8 @@ describe('Multi-tenant queries', () => {
 
 1. **Isolate Tests** - Use beforeEach/afterEach to set up and tear down test
    data
-2. **Mock External Dependencies** - Use MockDataSource for database operations
+2. **Isolate Data** - Seed `DataSourceMemory` per test and call `close()` or
+   `ModelManager.shutdown()`
 3. **Test Edge Cases** - Empty results, missing fields, null values
 4. **Test Error Conditions** - Validation failures, missing contexts, lookup
    failures

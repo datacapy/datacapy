@@ -100,7 +100,7 @@ async function main() {
       dataSources: [
         {
           name: 'db',
-          type: 'mock',
+          type: 'memory',
           data: {
             author: [{ _id: 'a1', name: 'Ursula' }],
             book: [{ _id: 'b1', authorId: 'a1', publishedAt: new Date() }],

@@ -1,7 +1,7 @@
 import { Collection, PropsOf } from '@datacapy/schema'
 
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 class Albums extends Collection<Album> {}
 
@@ -47,7 +47,7 @@ describe('RepoPopulator', function () {
         $construct: Album,
       },
     })
-    albumRepo.dataSource = new MockDataSource(data)
+    albumRepo.dataSource = new DataSourceMemory(data)
 
     const artistRepo = new Repo<Artist>({
       name: 'artist',
@@ -62,7 +62,7 @@ describe('RepoPopulator', function () {
         },
       },
     })
-    artistRepo.dataSource = new MockDataSource(data)
+    artistRepo.dataSource = new DataSourceMemory(data)
 
     const repos = [albumRepo, artistRepo] as Repo<any>[]
     const constructors = [Albums]
@@ -93,7 +93,7 @@ describe('RepoPopulator', function () {
         $construct: Album,
       },
     })
-    albumRepo.dataSource = new MockDataSource(data)
+    albumRepo.dataSource = new DataSourceMemory(data)
 
     const artistRepo = new Repo<Artist>({
       name: 'artist',
@@ -108,7 +108,7 @@ describe('RepoPopulator', function () {
         },
       },
     })
-    artistRepo.dataSource = new MockDataSource(data)
+    artistRepo.dataSource = new DataSourceMemory(data)
 
     const repos = [albumRepo, artistRepo] as Repo<any>[]
     const constructors = [Albums]

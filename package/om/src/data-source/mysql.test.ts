@@ -105,9 +105,17 @@ describe('DataSourceMysql', () => {
   })
 
   describe('groupCount', () => {
-    it('should query and transform rows', async () => {
-      jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(true)
-      mockQuery.mockResolvedValue([[{ surveyId: 'survey-1', count: 3 }]])
+    it('should group matching documents', async () => {
+      jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)
+      jest.spyOn(dataSource, 'columnExists' as any).mockResolvedValue(false)
+      mockQuery.mockResolvedValue([
+        [
+          { [JSON_DOCUMENT_COLUMN_NAME]: { surveyId: 'survey-1' } },
+          { [JSON_DOCUMENT_COLUMN_NAME]: { surveyId: 'survey-1' } },
+          { [JSON_DOCUMENT_COLUMN_NAME]: { surveyId: 'survey-1' } },
+        ],
+        [],
+      ])
 
       const result = await dataSource.groupCount('surveyResponse', ['surveyId'])
 

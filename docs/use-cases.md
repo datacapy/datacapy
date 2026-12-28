@@ -15,8 +15,8 @@ datasource does not change a query.
 const cheap = await repo.find({ price: { $lt: 20 } }, { sort: { price: 1 }, limit: 10 })
 ```
 
-Good for starting on one database and moving to another, for running MySQL in production and an
-in-memory mock in tests, and for keeping an application free of driver code.
+Good for starting on one database and moving to another, for running MySQL in production and the
+in-memory datasource in tests, and for keeping an application free of driver code.
 
 ## The right database for each kind of data
 

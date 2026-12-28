@@ -1,10 +1,10 @@
 import { RelationHasManyCount } from 'repo/populator/relation/has-many-count'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 import { QuerySelection } from 'data-source/interface'
 
 // Custom mock data source that implements groupCount properly
-class MockDataSourceWithGroupCount extends MockDataSource {
+class DataSourceMemoryWithGroupCount extends DataSourceMemory {
   // Helper to match a document against a query with extended operator support
   private matchesQueryExtended(doc: any, query?: QuerySelection): boolean {
     if (!query) return true
@@ -119,7 +119,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -152,7 +152,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -183,7 +183,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -218,7 +218,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -263,7 +263,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -304,7 +304,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -333,7 +333,7 @@ describe('RelationHasManyCount', function () {
     const product = new Repo({
       name: 'product',
     })
-    product.dataSource = new MockDataSourceWithGroupCount(data)
+    product.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -363,7 +363,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -391,7 +391,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -419,7 +419,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -450,7 +450,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(
@@ -478,7 +478,7 @@ describe('RelationHasManyCount', function () {
     const album = new Repo({
       name: 'album',
     })
-    album.dataSource = new MockDataSourceWithGroupCount(data)
+    album.dataSource = new DataSourceMemoryWithGroupCount(data)
 
     const repoPopulator = new RelationHasManyCount()
     const docs = await repoPopulator.populate(

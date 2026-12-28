@@ -1,4 +1,4 @@
-# Update Operators: MySQL DataSource
+# Update Operators
 
 ## Supported Operators
 
@@ -81,3 +81,9 @@ looks up a handler for each operator. The handlers and their registry are in
 [`src/data-source/mysql/mysql-update-operators/`](https://github.com/datacapy/datacapy/tree/master/package/om/src/data-source/mysql/mysql-update-operators).
 Tests live in
 [`src/data-source/mysql/mysql-sql-builder/update.test.ts`](https://github.com/datacapy/datacapy/blob/master/package/om/src/data-source/mysql/mysql-sql-builder/update.test.ts).
+
+## Memory datasource
+
+`DataSourceMemory` supports all the operators above, plus `$mul`, `$min`, `$max`
+and `$rename`. `$setOnInsert` applies to the insert path of an upsert and is
+ignored on updates, matching the other datasources.

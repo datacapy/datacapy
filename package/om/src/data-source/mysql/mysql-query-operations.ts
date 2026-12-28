@@ -12,6 +12,7 @@ import { MysqlDocumentIds } from './mysql-document-ids'
 import { MysqlSqlBuilder } from './mysql-sql-builder'
 import { ObjectPathAccessor } from '@datacapy/schema'
 import { UpsertFilter } from '../upsert-filter'
+import { DocumentGrouper } from '../document-grouper'
 
 // Dependencies injected into MysqlQueryOperations so the same CRUD method bodies can run
 // against either the shared pool (DataSourceMysql) or a single leased connection
@@ -291,13 +292,11 @@ export class MysqlQueryOperations {
   async findGroup<Type>(
     tableName: string,
     groupFields: string[],
-    query?: QuerySelection
+    query?: QuerySelection,
+    options?: QuerySelectionOptions
   ): Promise<Type[]> {
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildFindGroupQuery(tableName, groupFields, query)
-    const [rows] = await this.deps.query(sql, values)
-    return rows as Type[]
+    const docs = await this.find<Record<string, any>>(tableName, query, options)
+    return new DocumentGrouper().findGroup(docs, groupFields) as Type[]
   }
 
   async groupCount(
@@ -305,21 +304,8 @@ export class MysqlQueryOperations {
     groupFields: string[],
     query?: QuerySelection
   ): Promise<Array<{ _id: any; count: number }>> {
-    const { sql, values } = await this.sqlBuilderFor(
-      tableName
-    ).buildGroupCountQuery(tableName, groupFields, query)
-    const [rows] = await this.deps.query(sql, values)
-
-    // Transform rows to include _id as an object with group fields
-    const result = rows.map((row: any) => {
-      const _id = groupFields.reduce((acc, field) => {
-        acc[field] = row[field]
-        return acc
-      }, {} as any)
-      return { _id, count: row.count }
-    })
-
-    return result
+    const docs = await this.find<Record<string, any>>(tableName, query)
+    return new DocumentGrouper().groupCount(docs, groupFields)
   }
 
   private filterFields(row: any, fields: Record<string, number>): any {

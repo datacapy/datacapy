@@ -1,5 +1,5 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('Repo', () => {
   describe('getName()', () => {
@@ -34,7 +34,7 @@ describe('Repo', () => {
       var user = new Repo({
         name: 'user',
       })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       user.dataSource = dataSource
 
       await user.insertOne({ name: 'Kevin' })
@@ -49,7 +49,7 @@ describe('Repo', () => {
           password: { $type: String, $filter: { private: 'write' } },
         },
       })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       user.dataSource = dataSource
 
       await user.insertOne(
@@ -68,7 +68,7 @@ describe('Repo', () => {
           password: { $type: String, $filter: { private: 'write' } },
         },
       })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       user.dataSource = dataSource
 
       await user.insertOne({ name: 'Kevin', password: '123' })
@@ -82,7 +82,7 @@ describe('Repo', () => {
       var user = new Repo({
         name: 'user',
       })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       user.dataSource = dataSource
 
       await user.updateOne({ _id: '1' }, { name: 'Kevin' })
@@ -97,7 +97,7 @@ describe('Repo', () => {
           password: { $type: String, $filter: { private: 'write' } },
         },
       })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       user.dataSource = dataSource
 
       await user.updateOne(
@@ -117,7 +117,7 @@ describe('Repo', () => {
           password: { $type: String, $filter: { private: 'write' } },
         },
       })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       user.dataSource = dataSource
 
       await user.updateOne(

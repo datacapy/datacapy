@@ -5,7 +5,7 @@
 Part of the [DataCapy monorepo](https://github.com/datacapy/datacapy).
 
 Object Document Mapping (ODM) framework for Node.js, with support for SQL,
-document and key-value databases. MySQL, MongoDB, Redis and an in-memory mock
+document and key-value databases. MySQL, MongoDB, Redis and a memory datasource
 are bundled, and you can add your own datasource. Build your model from schemas,
 repositories and services.
 
@@ -104,7 +104,7 @@ class ServiceUser extends Service {
 }
 
 const modelManager = new ModelManager({
-  dataSources: [{ name: 'db', type: 'mock', data: { user: [], post: [] } }],
+  dataSources: [{ name: 'db', type: 'memory', data: { user: [], post: [] } }],
   repos: [new RepoUser(), new RepoPost()],
   services: [new ServiceUser()],
 })

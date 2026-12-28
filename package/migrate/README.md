@@ -28,14 +28,14 @@ pnpm add @datacapy/migrate
 Create `migrate.config.js` in your project root:
 
 ```javascript
-const modelManager = require("./src/model-manager").default;
+const modelManager = require('./src/model-manager').default
 
 module.exports = async () => {
   return {
     modelManager, // Your existing ModelManager instance
-    patchDirectory: "./migrate",
-  };
-};
+    patchDirectory: './migrate',
+  }
+}
 ```
 
 ### 2. Create Your First Patch
@@ -44,23 +44,23 @@ Create patches in `migrate/YYYY/MM/YYYY-MM-DD_HHMM_label.ts`:
 
 ```typescript
 // migrate/2024/02/2024-02-05_1430_add-users-table.ts
-import { DatabasePatchInterface } from "@datacapy/migrate";
-import { ModelManager } from "@datacapy/om";
+import { DatabasePatchInterface } from '@datacapy/migrate'
+import { ModelManager } from '@datacapy/om'
 
 export default class AddUsersTable implements DatabasePatchInterface {
-  version = "2024-02-05_1430";
-  description = "Add users table";
-  dataSourceName = "db"; // Target datasource
+  version = '2024-02-05_1430'
+  description = 'Add users table'
+  dataSourceName = 'db' // Target datasource
 
   async update(modelManager: ModelManager): Promise<void> {
-    const dataSource = modelManager.getDataSource("db");
+    const dataSource = modelManager.getDataSource('db')
 
     // Your migration logic here
-    await dataSource.insertOne("users", {
-      _id: "000000000000000000000001",
-      email: "admin@example.com",
-      role: "admin",
-    });
+    await dataSource.insertOne('users', {
+      _id: '000000000000000000000001',
+      email: 'admin@example.com',
+      role: 'admin',
+    })
   }
 }
 ```
@@ -131,15 +131,15 @@ pnpm @datacapy/migrate --config ./migrate.config.js --datasource db --verbose
 The config file should export an async function that returns a `MigrationConfig` object:
 
 ```typescript
-import { ModelManager } from "@datacapy/om";
+import { ModelManager } from '@datacapy/om'
 
 export default async () => {
   return {
     modelManager, // Required: Your ModelManager instance
-    patchDirectory: "./migrate", // Optional: Patch directory
+    patchDirectory: './migrate', // Optional: Patch directory
     verbose: false, // Optional: Enable verbose logging
-  };
-};
+  }
+}
 ```
 
 ### Configuration Options
@@ -163,10 +163,10 @@ All patches must implement `DatabasePatchInterface`:
 
 ```typescript
 export interface DatabasePatchInterface {
-  version: string; // Format: YYYY-MM-DD_HHMM
-  description: string; // Human-readable description
-  dataSourceName: string; // Target datasource: 'db', 'workspace', etc.
-  update(modelManager: ModelManager): Promise<void>;
+  version: string // Format: YYYY-MM-DD_HHMM
+  description: string // Human-readable description
+  dataSourceName: string // Target datasource: 'db', 'workspace', etc.
+  update(modelManager: ModelManager): Promise<void>
 }
 ```
 
@@ -190,24 +190,24 @@ migrate/
 #### Simple Table Creation
 
 ```typescript
-import { DatabasePatchInterface } from "@datacapy/migrate";
-import { ModelManager } from "@datacapy/om";
+import { DatabasePatchInterface } from '@datacapy/migrate'
+import { ModelManager } from '@datacapy/om'
 
 export default class AddUsersTable implements DatabasePatchInterface {
-  version = "2024-02-05_1430";
-  description = "Add users table";
-  dataSourceName = "db";
+  version = '2024-02-05_1430'
+  description = 'Add users table'
+  dataSourceName = 'db'
 
   async update(modelManager: ModelManager): Promise<void> {
-    const db = modelManager.getDataSource("db");
+    const db = modelManager.getDataSource('db')
 
     // Insert initial record to create table
-    await db.insertOne("users", {
-      _id: "000000000000000000000001",
-      email: "admin@example.com",
-      role: "admin",
+    await db.insertOne('users', {
+      _id: '000000000000000000000001',
+      email: 'admin@example.com',
+      role: 'admin',
       createdAt: new Date(),
-    });
+    })
   }
 }
 ```
@@ -216,31 +216,31 @@ export default class AddUsersTable implements DatabasePatchInterface {
 
 ```typescript
 export default class AddUserIndexes implements DatabasePatchInterface {
-  version = "2024-02-06_1000";
-  description = "Add indexes to users table";
-  dataSourceName = "db";
+  version = '2024-02-06_1000'
+  description = 'Add indexes to users table'
+  dataSourceName = 'db'
 
   async update(modelManager: ModelManager): Promise<void> {
-    const db = modelManager.getDataSource("db");
+    const db = modelManager.getDataSource('db')
 
     // Create unique index on email
     await db.createIndex(
-      "users",
+      'users',
       { email: 1 },
       {
-        name: "idx_users_email",
+        name: 'idx_users_email',
         unique: true,
       },
-    );
+    )
 
     // Create index on createdAt
     await db.createIndex(
-      "users",
+      'users',
       { createdAt: -1 },
       {
-        name: "idx_users_created",
+        name: 'idx_users_created',
       },
-    );
+    )
   }
 }
 ```
@@ -249,27 +249,27 @@ export default class AddUserIndexes implements DatabasePatchInterface {
 
 ```typescript
 export default class SeedDefaultRoles implements DatabasePatchInterface {
-  version = "2024-02-07_1400";
-  description = "Seed default user roles";
-  dataSourceName = "db";
+  version = '2024-02-07_1400'
+  description = 'Seed default user roles'
+  dataSourceName = 'db'
 
   async update(modelManager: ModelManager): Promise<void> {
     // Access repo through ModelManager
-    const roleRepo = modelManager.getRepo("role");
+    const roleRepo = modelManager.getRepo('role')
 
     // Check if already seeded
-    const count = await roleRepo.count();
+    const count = await roleRepo.count()
     if (count > 0) {
-      console.log("Roles already exist, skipping seed");
-      return;
+      console.log('Roles already exist, skipping seed')
+      return
     }
 
     // Insert default roles
     await roleRepo.insertMany([
-      { name: "admin", permissions: ["*"] },
-      { name: "editor", permissions: ["read", "write"] },
-      { name: "viewer", permissions: ["read"] },
-    ]);
+      { name: 'admin', permissions: ['*'] },
+      { name: 'editor', permissions: ['read', 'write'] },
+      { name: 'viewer', permissions: ['read'] },
+    ])
   }
 }
 ```
@@ -278,22 +278,22 @@ export default class SeedDefaultRoles implements DatabasePatchInterface {
 
 ```typescript
 export default class AddWorkspaceStatus implements DatabasePatchInterface {
-  version = "2024-02-08_1000";
-  description = "Add status field to surveys";
-  dataSourceName = "workspace"; // Targets dynamic workspace datasource
+  version = '2024-02-08_1000'
+  description = 'Add status field to surveys'
+  dataSourceName = 'workspace' // Targets dynamic workspace datasource
 
   async update(modelManager: ModelManager): Promise<void> {
     // Get workspace datasource (resolved via CLI --context)
-    const workspaceDS = modelManager.getDataSource("workspace");
+    const workspaceDS = modelManager.getDataSource('workspace')
 
     // Update all surveys in this workspace
     await workspaceDS.updateMany(
-      "surveys",
+      'surveys',
       {},
       {
-        $set: { status: "draft" },
+        $set: { status: 'draft' },
       },
-    );
+    )
   }
 }
 ```
@@ -362,19 +362,19 @@ Each patch runs in a transaction with automatic rollback on failure:
 ```typescript
 // This patch will rollback if any operation fails
 export default class SafeMigration implements DatabasePatchInterface {
-  version = "2024-02-09_1000";
-  description = "Safe migration with automatic rollback";
-  dataSourceName = "db";
+  version = '2024-02-09_1000'
+  description = 'Safe migration with automatic rollback'
+  dataSourceName = 'db'
 
   async update(modelManager: ModelManager): Promise<void> {
-    const db = modelManager.getDataSource("db");
+    const db = modelManager.getDataSource('db')
 
     // All these operations are in a transaction
-    await db.insertOne("users", { email: "user1@example.com" });
-    await db.insertOne("users", { email: "user2@example.com" });
+    await db.insertOne('users', { email: 'user1@example.com' })
+    await db.insertOne('users', { email: 'user2@example.com' })
 
     // If this fails, both inserts are rolled back
-    await db.createIndex("users", { email: 1 }, { unique: true });
+    await db.createIndex('users', { email: 1 }, { unique: true })
   }
 }
 ```
@@ -417,21 +417,21 @@ Migration status is tracked in a `migrationMeta` table (customisable via `metaTa
 ### Querying Migration Status
 
 ```typescript
-import { MetaTable } from "@datacapy/migrate";
+import { MetaTable } from '@datacapy/migrate'
 
 // Get current database version
-const metaTable = new MetaTable(dataSource, "migrationMeta");
-const currentVersion = await metaTable.getCurrentVersion();
-console.log(`Current version: ${currentVersion}`);
+const metaTable = new MetaTable(dataSource, 'migrationMeta')
+const currentVersion = await metaTable.getCurrentVersion()
+console.log(`Current version: ${currentVersion}`)
 
 // Get all applied patches
-const patches = await metaTable.getAppliedPatches();
+const patches = await metaTable.getAppliedPatches()
 patches.forEach((p) => {
-  console.log(`${p.version}: ${p.description} (applied ${p.appliedAt})`);
-});
+  console.log(`${p.version}: ${p.description} (applied ${p.appliedAt})`)
+})
 
 // Check if specific patch was applied
-const isApplied = await metaTable.isPatchApplied("2024-02-05_1430");
+const isApplied = await metaTable.isPatchApplied('2024-02-05_1430')
 ```
 
 ## Programmatic Usage
@@ -439,29 +439,29 @@ const isApplied = await metaTable.isPatchApplied("2024-02-05_1430");
 You can also use @datacapy/migrate programmatically:
 
 ```typescript
-import { MigrationManager } from "@datacapy/migrate";
-import modelManager from "./src/model-manager";
+import { MigrationManager } from '@datacapy/migrate'
+import modelManager from './src/model-manager'
 
 const config = {
   modelManager,
-  dataSourceName: "db",
-  patchDirectory: "./migrate",
+  dataSourceName: 'db',
+  patchDirectory: './migrate',
   verbose: true,
-};
+}
 
-const manager = new MigrationManager(config);
-const result = await manager.migrate();
+const manager = new MigrationManager(config)
+const result = await manager.migrate()
 
-console.log(`Applied ${result.successCount} patches`);
-console.log(`Current version: ${result.currentVersion}`);
+console.log(`Applied ${result.successCount} patches`)
+console.log(`Current version: ${result.currentVersion}`)
 
 if (result.failedCount > 0) {
-  console.error("Migration failed!");
+  console.error('Migration failed!')
   result.patchResults.forEach((r) => {
-    if (r.status === "failed") {
-      console.error(`${r.version}: ${r.error?.message}`);
+    if (r.status === 'failed') {
+      console.error(`${r.version}: ${r.error?.message}`)
     }
-  });
+  })
 }
 ```
 
@@ -484,42 +484,42 @@ Each patch should do one thing and be reversible if needed:
 ```typescript
 // Good - Single, clear purpose
 export default class AddUserEmailIndex implements DatabasePatchInterface {
-  version = "2024-02-10_1000";
-  description = "Add index on users.email for faster lookups";
-  dataSourceName = "db";
+  version = '2024-02-10_1000'
+  description = 'Add index on users.email for faster lookups'
+  dataSourceName = 'db'
   // ...
 }
 
 // Avoid - Multiple unrelated changes
 export default class MiscChanges implements DatabasePatchInterface {
-  version = "2024-02-10_1100";
-  description = "Add indexes, update roles, and seed data";
-  dataSourceName = "db";
+  version = '2024-02-10_1100'
+  description = 'Add indexes, update roles, and seed data'
+  dataSourceName = 'db'
   // Too much in one patch!
 }
 ```
 
 ### 4. Test Patches Locally First
 
-Use DataSourceMock to test patches:
+Use DataSourceMemory to test patches:
 
 ```typescript
-import { DataSourceMock } from "@datacapy/om";
-import AddUsersTable from "./2024-02-05_1430_add-users-table";
+import { DataSourceMemory } from '@datacapy/om'
+import AddUsersTable from './2024-02-05_1430_add-users-table'
 
-describe("AddUsersTable patch", () => {
-  it("should create users table", async () => {
-    const mockDS = new DataSourceMock({});
-    const mockMM = new ModelManager({});
-    mockMM.addDataSource("db", mockDS);
+describe('AddUsersTable patch', () => {
+  it('should create users table', async () => {
+    const memoryDS = new DataSourceMemory({})
+    const memoryMM = new ModelManager({})
+    memoryMM.addDataSource('db', memoryDS)
 
-    const patch = new AddUsersTable();
-    await patch.update(mockMM);
+    const patch = new AddUsersTable()
+    await patch.update(memoryMM)
 
     // Verify patch worked
-    expect(mockDS.dataInsert).toHaveLength(1);
-  });
-});
+    expect(memoryDS.dataInsert).toHaveLength(1)
+  })
+})
 ```
 
 ### 5. Use Descriptive Patch Names
@@ -540,22 +540,22 @@ Patches should be safe to run multiple times:
 
 ```typescript
 export default class SeedData implements DatabasePatchInterface {
-  version = "2024-02-11_1000";
-  description = "Seed initial data";
-  dataSourceName = "db";
+  version = '2024-02-11_1000'
+  description = 'Seed initial data'
+  dataSourceName = 'db'
 
   async update(modelManager: ModelManager): Promise<void> {
-    const repo = modelManager.getRepo("setting");
+    const repo = modelManager.getRepo('setting')
 
     // Check if already seeded
-    const exists = await repo.findOne({ key: "app.initialized" });
+    const exists = await repo.findOne({ key: 'app.initialized' })
     if (exists) {
-      console.log("Already initialized, skipping");
-      return;
+      console.log('Already initialized, skipping')
+      return
     }
 
     // Safe to seed
-    await repo.insertOne({ key: "app.initialized", value: true });
+    await repo.insertOne({ key: 'app.initialized', value: true })
   }
 }
 ```
@@ -581,8 +581,8 @@ pnpm @datacapy/migrate --config ./migrate.config.js \\
 **Solution:** Check meta table, patch may have been applied in previous run:
 
 ```typescript
-const metaTable = new MetaTable(dataSource);
-const isApplied = await metaTable.isPatchApplied("2024-02-05_1430");
+const metaTable = new MetaTable(dataSource)
+const isApplied = await metaTable.isPatchApplied('2024-02-05_1430')
 ```
 
 ### Invalid Version Format Error
@@ -594,7 +594,7 @@ const isApplied = await metaTable.isPatchApplied("2024-02-05_1430");
 ```typescript
 // Filename: 2024-02-05_1430_add-table.ts
 export default class AddTable implements DatabasePatchInterface {
-  version = "2024-02-05_1430"; // Must match filename
+  version = '2024-02-05_1430' // Must match filename
   // ...
 }
 ```
@@ -605,8 +605,8 @@ export default class AddTable implements DatabasePatchInterface {
 
 ```typescript
 class MigrationManager {
-  constructor(config: MigrationConfig);
-  migrate(): Promise<MigrationResult>;
+  constructor(config: MigrationConfig)
+  migrate(): Promise<MigrationResult>
 }
 ```
 
@@ -614,16 +614,12 @@ class MigrationManager {
 
 ```typescript
 class MetaTable {
-  constructor(dataSource: DataSourceInterface, tableName?: string);
-  initialize(): Promise<void>;
-  getCurrentVersion(): Promise<string>;
-  recordPatch(
-    version: string,
-    description: string,
-    duration?: number,
-  ): Promise<void>;
-  getAppliedPatches(): Promise<MetaRecord[]>;
-  isPatchApplied(version: string): Promise<boolean>;
+  constructor(dataSource: DataSourceInterface, tableName?: string)
+  initialize(): Promise<void>
+  getCurrentVersion(): Promise<string>
+  recordPatch(version: string, description: string, duration?: number): Promise<void>
+  getAppliedPatches(): Promise<MetaRecord[]>
+  isPatchApplied(version: string): Promise<boolean>
 }
 ```
 
@@ -631,12 +627,12 @@ class MetaTable {
 
 ```typescript
 class VersionManager {
-  static parseVersion(version: string): number;
-  static compareVersions(v1: string, v2: string): number;
-  static sortVersions(versions: string[]): string[];
-  static isValidVersion(version: string): boolean;
-  static generateVersion(date?: Date): string;
-  static getLatestVersion(versions: string[]): string | undefined;
+  static parseVersion(version: string): number
+  static compareVersions(v1: string, v2: string): number
+  static sortVersions(versions: string[]): string[]
+  static isValidVersion(version: string): boolean
+  static generateVersion(date?: Date): string
+  static getLatestVersion(versions: string[]): string | undefined
 }
 ```
 

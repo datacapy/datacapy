@@ -1,6 +1,6 @@
 import { RelationHasOne } from 'repo/populator/relation/has-one'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('RelationHasOne', () => {
   it('should populate', async () => {
@@ -12,7 +12,7 @@ describe('RelationHasOne', () => {
     const userTimezone = new Repo({
       name: 'userTimezone',
     })
-    userTimezone.dataSource = new MockDataSource(data)
+    userTimezone.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationHasOne()
     const docs = await repoPopulator.populate(
@@ -41,7 +41,7 @@ describe('RelationHasOne', () => {
     const userTimezone = new Repo({
       name: 'userTimezone',
     })
-    userTimezone.dataSource = new MockDataSource(data)
+    userTimezone.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationHasOne()
     const docs = await repoPopulator.populate(
@@ -79,7 +79,7 @@ describe('RelationHasOne', () => {
     const userTimezone = new Repo({
       name: 'userTimezone',
     })
-    userTimezone.dataSource = new MockDataSource(data)
+    userTimezone.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationHasOne()
     const docs = await repoPopulator.populate(
@@ -116,7 +116,7 @@ describe('RelationHasOne', () => {
     const userTimezone = new Repo({
       name: 'userTimezone',
     })
-    userTimezone.dataSource = new MockDataSource(data)
+    userTimezone.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationHasOne()
     const docs = await repoPopulator.populate(

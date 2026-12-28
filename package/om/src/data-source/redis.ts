@@ -16,6 +16,7 @@ import { RedisQueryMatcher } from './redis/redis-query-matcher'
 import { RedisUpdateApplier } from './redis/redis-update-applier'
 import { RedisTransactionLease } from './redis/redis-transaction-lease'
 import { UpsertFilter } from './upsert-filter'
+import { DocumentGrouper } from './document-grouper'
 import { QueryValidator } from './query-validator'
 
 export interface DataSourceRedisConfig {
@@ -172,14 +173,7 @@ export class DataSourceRedis implements DataSourceInterface {
     options?: QuerySelectionOptions
   ): Promise<Record<string, any>[]> {
     const docs = await this.find(collectionName, query, options)
-    const seen = new Map<string, Record<string, any>>()
-    for (const doc of docs) {
-      const key = groupFields
-        .map((f) => this.matcher.getNestedValue(doc, f))
-        .join('::')
-      if (!seen.has(key)) seen.set(key, doc)
-    }
-    return Array.from(seen.values())
+    return new DocumentGrouper().findGroup(docs, groupFields)
   }
 
   async count(
@@ -198,21 +192,7 @@ export class DataSourceRedis implements DataSourceInterface {
   ): Promise<Array<{ _id: any; count: number }>> {
     const docs = await this.loadDocs(collectionName, query)
     const filtered = docs.filter((doc) => this.matcher.matchesQuery(doc, query))
-    const counts = new Map<
-      string,
-      { _id: Record<string, any>; count: number }
-    >()
-    for (const doc of filtered) {
-      const id: Record<string, any> = {}
-      for (const f of groupFields) id[f] = this.matcher.getNestedValue(doc, f)
-      const key = JSON.stringify(id)
-      if (counts.has(key)) {
-        counts.get(key).count++
-      } else {
-        counts.set(key, { _id: id, count: 1 })
-      }
-    }
-    return Array.from(counts.values())
+    return new DocumentGrouper().groupCount(filtered, groupFields)
   }
 
   // ─── Write operations ─────────────────────────────────────────────────────

@@ -1,9 +1,9 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('bulkWrite()', () => {
   it('should delegate to the datasource with the resolved collection name and prepared ops', async () => {
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     const bulkWriteSpy = jest.spyOn(dataSource, 'bulkWrite')
 
     const user = new Repo({
@@ -33,7 +33,7 @@ describe('bulkWrite()', () => {
   })
 
   it('should stop before dispatching to the datasource when an op fails validation', async () => {
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     const bulkWriteSpy = jest.spyOn(dataSource, 'bulkWrite')
 
     const user = new Repo({
@@ -56,7 +56,7 @@ describe('bulkWrite()', () => {
   })
 
   it('should filter private fields on insertOne ops before dispatch', async () => {
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
 
     const user = new Repo({
       name: 'user',
@@ -90,7 +90,7 @@ describe('bulkWrite()', () => {
     ]
 
     const makeRepo = (softDelete: boolean) => {
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       const spy = jest.spyOn(dataSource, 'bulkWrite')
       const repo = new Repo({
         name: 'user',

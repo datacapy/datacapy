@@ -1,5 +1,5 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('upsertOne()', function () {
   it('should filter private "write" fields', async () => {
@@ -17,7 +17,7 @@ describe('upsertOne()', function () {
         cannotInsertThisValue: { $type: String, $filter: { private: 'write' } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.upsertOne({}, updateData, { filterPrivate: true })
@@ -42,7 +42,7 @@ describe('upsertOne()', function () {
         canUpdateThisValue: { $type: String, $filter: { private: 'read' } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.upsertOne({}, updateData, { filterPrivate: true })
@@ -65,7 +65,7 @@ describe('upsertOne()', function () {
         cannotInsertThisValue: { $type: String, $filter: { private: true } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.upsertOne({}, updateData, { filterPrivate: true })
@@ -90,7 +90,7 @@ describe('upsertOne()', function () {
         canUpdateThisValue: { $type: String, $filter: { private: true } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.upsertOne({}, updateData)
@@ -113,7 +113,7 @@ describe('upsertOne()', function () {
         string: { $type: String },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.upsertOne({}, updateData, { filterPrivate: true })
@@ -128,7 +128,7 @@ describe('upsertOne()', function () {
     }
 
     var user = new Repo({ name: 'user', schema: { name: String } })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.upsertOne({}, updateData)
@@ -149,7 +149,7 @@ describe('upsertOne()', function () {
         serverOnlyField: { $type: String, $filter: { private: 'write' } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.upsertOne({}, updateData, { filterPrivate: true })
@@ -172,7 +172,7 @@ describe('upsertOne()', function () {
         count: { $type: Number },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.upsertOne({}, updateData)

@@ -1,5 +1,5 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('find()', () => {
   it('should find queried data', async () => {
@@ -17,7 +17,7 @@ describe('find()', () => {
     var user = new Repo({
       name: 'user',
     }) as Repo<User>
-    user.dataSource = new MockDataSource(data)
+    user.dataSource = new DataSourceMemory(data)
 
     var docs = await user.find()
     expect(docs[0].name).toBe('Kevin Foster')
@@ -36,7 +36,7 @@ describe('find()', () => {
         { _id: '2', name: 'Gina', password: '123' },
       ],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var repo = new Repo({
       name: 'user',
@@ -60,7 +60,7 @@ describe('find()', () => {
     var data = {
       user: [{ _id: '1', name: 'Alison', password: 'Abc' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var repo = new Repo({
       name: 'user',

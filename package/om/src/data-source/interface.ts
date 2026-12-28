@@ -117,7 +117,7 @@ export type BulkWriteOp<Type = any> =
 // Deliberately named with fuller field names (insertedCount/matchedCount/modifiedCount/...) rather
 // than the narrower `count`/`ids` used by QueryPersistResultInsertMany/QueryPersistResultUpsert,
 // because a single bulk result must disambiguate multiple counters across mixed op types at once.
-// upsertedCount/upsertedIds are always 0/{} for MySQL/Mock/Redis since BulkWriteOp has no upsert
+// upsertedCount/upsertedIds are always 0/{} for MySQL/Memory/Redis since BulkWriteOp has no upsert
 // member - kept for shape parity so a document-store datasource implementation can pass its native
 // driver's bulk write result through unchanged. For MySQL, matchedCount === modifiedCount always
 // (affectedRows conflates the two since CLIENT_FOUND_ROWS is never set); a document-store driver

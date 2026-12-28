@@ -6,40 +6,40 @@
 
 ```typescript
 // __tests__/migrations/2024-02-05_1000.test.ts
-import AddUsersTable from "../migrate/2024/02/2024-02-05_1000_add-users-table";
-import { DataSourceMock } from "@datacapy/om";
+import AddUsersTable from '../migrate/2024/02/2024-02-05_1000_add-users-table'
+import { DataSourceMemory } from '@datacapy/om'
 
-describe("AddUsersTable Migration", () => {
-  it("should have correct version", () => {
-    const migration = new AddUsersTable();
-    expect(migration.version).toBe("2024-02-05_1000");
-  });
+describe('AddUsersTable Migration', () => {
+  it('should have correct version', () => {
+    const migration = new AddUsersTable()
+    expect(migration.version).toBe('2024-02-05_1000')
+  })
 
-  it("should create users table", async () => {
-    const mockDS = new DataSourceMock({});
-    const mockMM = createMockModelManager(mockDS);
+  it('should create users table', async () => {
+    const memoryDS = new DataSourceMemory({})
+    const memoryMM = createMemoryModelManager(memoryDS)
 
-    const migration = new AddUsersTable();
-    await migration.update(mockMM);
+    const migration = new AddUsersTable()
+    await migration.update(memoryMM)
 
-    expect(mockDS.dataInsert).toHaveLength(1);
-    expect(mockDS.dataInsert[0].collection).toBe("users");
-  });
+    expect(memoryDS.dataInsert).toHaveLength(1)
+    expect(memoryDS.dataInsert[0].collection).toBe('users')
+  })
 
-  it("should be idempotent", async () => {
-    const mockDS = new DataSourceMock({});
-    const mockMM = createMockModelManager(mockDS);
+  it('should be idempotent', async () => {
+    const memoryDS = new DataSourceMemory({})
+    const memoryMM = createMemoryModelManager(memoryDS)
 
-    const migration = new AddUsersTable();
+    const migration = new AddUsersTable()
 
     // Run twice
-    await migration.update(mockMM);
-    await migration.update(mockMM);
+    await migration.update(memoryMM)
+    await migration.update(memoryMM)
 
     // Should handle gracefully
-    expect(mockDS.dataInsert).toHaveLength(1);
-  });
-});
+    expect(memoryDS.dataInsert).toHaveLength(1)
+  })
+})
 ```
 
 ### Integration Testing
@@ -86,28 +86,28 @@ mysql -u user -p database < backup_20240205_143000.sql
 ```typescript
 // Original: 2024-02-05_1430_add-user-roles.ts
 export default class AddUserRoles implements DatabasePatchInterface {
-  version = "2024-02-05_1430";
-  description = "Add user roles";
-  dataSourceName = "db";
+  version = '2024-02-05_1430'
+  description = 'Add user roles'
+  dataSourceName = 'db'
 
   async update(modelManager: ModelManager): Promise<void> {
-    const repo = modelManager.getRepo("role");
+    const repo = modelManager.getRepo('role')
     await repo.insertMany([
-      { name: "admin", permissions: ["*"] },
-      { name: "editor", permissions: ["read", "write"] },
-    ]);
+      { name: 'admin', permissions: ['*'] },
+      { name: 'editor', permissions: ['read', 'write'] },
+    ])
   }
 }
 
 // Reverse: 2024-02-05_1600_remove-user-roles.ts
 export default class RemoveUserRoles implements DatabasePatchInterface {
-  version = "2024-02-05_1600";
-  description = "Remove user roles (rollback of 1430)";
-  dataSourceName = "db";
+  version = '2024-02-05_1600'
+  description = 'Remove user roles (rollback of 1430)'
+  dataSourceName = 'db'
 
   async update(modelManager: ModelManager): Promise<void> {
-    const repo = modelManager.getRepo("role");
-    await repo.deleteMany({ name: { $in: ["admin", "editor"] } });
+    const repo = modelManager.getRepo('role')
+    await repo.deleteMany({ name: { $in: ['admin', 'editor'] } })
   }
 }
 ```

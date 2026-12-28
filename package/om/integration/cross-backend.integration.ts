@@ -1,4 +1,4 @@
-// cspell:ignore Gizmo Bellows Crucible Anvil skus nvil
+// cspell:ignore Gizmo Bellows Crucible Anvil skus nvil upserts
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
 
@@ -30,10 +30,11 @@ import { DataSourceMysql } from '../dist/data-source/mysql'
 
 const MONGO_URL = `${process.env.DATACAPY_TEST_MONGO_URL ?? 'mongodb://127.0.0.1:27018'}/datacapy_cross_backend_test`
 
-type Backend = 'mysql' | 'mongodb'
-const BACKENDS: Backend[] = ['mysql', 'mongodb']
+type Backend = 'mysql' | 'mongodb' | 'memory'
+const BACKENDS: Backend[] = ['mysql', 'mongodb', 'memory']
 
 function dataSourceConfig(name: string, type: Backend) {
+  if (type === 'memory') return { name, type }
   return type === 'mysql'
     ? { name, type, config: MYSQL }
     : { name, type, config: { url: MONGO_URL } }
@@ -322,6 +323,221 @@ for (const backend of BACKENDS) {
   })
 }
 
+interface ContractItem {
+  _id?: string
+  sku?: string
+  group?: string
+  name?: string
+  price?: number
+  tags?: string[]
+  meta?: { kind?: string }
+}
+
+for (const backend of BACKENDS) {
+  describe(`write counts, upserts and grouping, ${backend} backend`, () => {
+    let modelManager: ModelManager
+    let repo: Repo<ContractItem>
+
+    before(async () => {
+      modelManager = await managerWith(
+        [{ name: 'db', type: backend }],
+        [
+          new Repo<ContractItem>({
+            name: 'xb_contract',
+            dataSource: 'db',
+            indexes: { uniqSku: repib.asc('sku').unique() },
+          } as never),
+        ]
+      )
+      repo = modelManager.getRepo<ContractItem>('xb_contract')
+    })
+    after(() => shutdownAfterClean(modelManager, ['xb_contract']))
+    beforeEach(async () => {
+      await clean(modelManager, ['xb_contract'])
+    })
+
+    it('reports real insert, update and delete counts', async () => {
+      const inserted = await repo.insertMany([
+        { _id: 'one', sku: 'S1', name: 'A', price: 1 },
+        { _id: 'two', sku: 'S2', name: 'B', price: 2 },
+      ])
+      assert.equal(inserted.count, 2)
+      assert.equal(inserted.ids[0], 'one')
+      assert.equal(inserted.ids[1], 'two')
+
+      const updated = await repo.updateMany(
+        { name: { $in: ['A', 'B'] } },
+        { $set: { name: 'C' } }
+      )
+      assert.equal(updated.count, 2)
+      const unchanged = await repo.updateMany(
+        { name: 'C' },
+        { $set: { name: 'C' } }
+      )
+      // mysql2 requests CLIENT_FOUND_ROWS, so MySQL counts matched rows; MongoDB and memory
+      // count modified documents, and a match that changes nothing counts 0.
+      assert.equal(unchanged.count, backend === 'mysql' ? 2 : 0)
+
+      assert.equal((await repo.deleteOne({ _id: 'one' })).count, 1)
+      assert.equal((await repo.deleteOne({ _id: 'missing' })).count, 0)
+      assert.equal((await repo.deleteMany({ name: 'C' })).count, 1)
+    })
+
+    it('applies upserts and $setOnInsert on insert only', async () => {
+      const first = await repo.upsertOne(
+        { sku: 'U1' },
+        {
+          $set: { name: 'First' },
+          $setOnInsert: { group: 'kept', price: 10 },
+        }
+      )
+      assert.equal(first.count, 1)
+      assert.equal(first.upsertedCount, 1)
+      assert.ok(first.upsertedId)
+      assert.equal(
+        String((await repo.findOne({ sku: 'U1' }))?._id),
+        String(first.upsertedId)
+      )
+
+      const second = await repo.upsertOne(
+        { sku: 'U1' },
+        {
+          $set: { name: 'Second' },
+          $setOnInsert: { group: 'ignored', price: 99 },
+        }
+      )
+      assert.equal(second.count, 1)
+      assert.equal(second.upsertedCount, 0)
+      const after = await repo.findOne({ sku: 'U1' })
+      assert.equal(after?.name, 'Second')
+      assert.equal(after?.group, 'kept')
+      assert.equal(after?.price, 10)
+
+      const many = await repo.upsertMany(
+        { group: 'new' },
+        { $set: { name: 'Many' }, $setOnInsert: { sku: 'U2' } }
+      )
+      assert.equal(many.count, 1)
+      assert.equal(many.upsertedCount, 1)
+      assert.equal((await repo.findOne({ sku: 'U2' }))?.name, 'Many')
+    })
+
+    it('returns null from findOne and [] from find when nothing matches', async () => {
+      assert.equal(await repo.findOne({ sku: 'missing' }), null)
+      assert.equal((await repo.find({ sku: 'missing' })).length, 0)
+    })
+
+    it('groups consistently for findGroup and groupCount', async () => {
+      await repo.insertMany([
+        { _id: 'a', sku: 'G1', group: 'x', meta: { kind: 'k1' } },
+        { _id: 'b', sku: 'G2', group: 'x', meta: { kind: 'k1' } },
+        { _id: 'c', sku: 'G3', group: 'y', meta: { kind: 'k2' } },
+        { _id: 'd', sku: 'G4', meta: { kind: 'k1' } },
+      ])
+      const groups = await repo.findGroup(['group'])
+      assert.deepEqual(
+        Array.from(groups, (doc) => doc._id),
+        ['a', 'c', 'd']
+      )
+      const counts = await repo.groupCount(['group'])
+      assert.deepEqual(counts, [
+        { _id: { group: 'x' }, count: 2 },
+        { _id: { group: 'y' }, count: 1 },
+        { _id: { group: null }, count: 1 },
+      ])
+      const nested = await repo.groupCount(['meta.kind'], { group: 'x' })
+      assert.deepEqual(nested, [{ _id: { 'meta.kind': 'k1' }, count: 2 }])
+    })
+
+    it('rejects duplicate values on a unique index on every write path', async () => {
+      const checkDuplicate = (error: any) => {
+        assert.equal(error.code, 'ER_DUP_ENTRY')
+        assert.equal(error.errno, 1062)
+        assert.equal(error.message.includes('S1'), false)
+        return true
+      }
+
+      await repo.insertOne({ _id: 'u1', sku: 'S1' })
+
+      await assert.rejects(
+        repo.insertOne({ _id: 'u2', sku: 'S1' }),
+        checkDuplicate
+      )
+      await repo.insertOne({ _id: 'u3', sku: 'S3' })
+      await assert.rejects(
+        repo.updateOne({ _id: 'u3' }, { $set: { sku: 'S1' } }),
+        checkDuplicate
+      )
+      assert.equal((await repo.findOne({ _id: 'u3' }))?.sku, 'S3')
+
+      await assert.rejects(
+        repo.upsertOne(
+          { _id: 'u4' },
+          { $set: { sku: 'S1' }, $setOnInsert: { name: 'dup' } }
+        ),
+        checkDuplicate
+      )
+      assert.equal(await repo.findOne({ _id: 'u4' }), null)
+
+      await assert.rejects(
+        repo.bulkWrite([{ insertOne: { document: { _id: 'u5', sku: 'S1' } } }]),
+        checkDuplicate
+      )
+      assert.equal(await repo.findOne({ _id: 'u5' }), null)
+
+      const all = await repo.find({})
+      assert.equal(all.length, 2)
+    })
+  })
+
+  describe(`transactions, ${backend} backend`, () => {
+    let modelManager: ModelManager
+    let dataSource: any
+
+    before(async () => {
+      modelManager = await managerWith([{ name: 'db', type: backend }], [])
+      dataSource = modelManager.getDataSource('db')
+    })
+    after(() => modelManager.shutdown())
+    beforeEach(async () => {
+      await dataSource.deleteMany('xb_tx', {})
+      await dataSource.insertOne('xb_tx', { _id: 'seed', value: 1 })
+    })
+
+    const ids = async (source: any) =>
+      Array.from(
+        await source.find('xb_tx', {}, { sort: { _id: 1 } }),
+        (doc: ContractItem) => doc._id
+      )
+
+    it('rolls back writes on rollback and commits writes on commit', async () => {
+      const rollback = await dataSource.transactionStart()
+      await rollback.insertOne('xb_tx', { _id: 'rolled-back', value: 2 })
+      await rollback.transactionRollback()
+      assert.deepEqual(await ids(dataSource), ['seed'])
+
+      const commit = await dataSource.transactionStart()
+      await commit.updateOne('xb_tx', { _id: 'seed' }, { $set: { value: 3 } })
+      await commit.transactionCommit()
+      assert.deepEqual(await ids(dataSource), ['seed'])
+      assert.equal(
+        (await dataSource.findOne('xb_tx', { _id: 'seed' })).value,
+        3
+      )
+      assert.equal(dataSource.hasActiveLeases?.() ?? false, false)
+    })
+
+    it('rejects a nested transaction', async () => {
+      const lease = await dataSource.transactionStart()
+      await assert.rejects(
+        lease.transactionStart(),
+        /nested transactions are not supported/
+      )
+      await lease.transactionRollback()
+    })
+  })
+}
+
 interface Basket {
   _id?: string
   // Arrays and objects with numeric keys share the same path syntax
@@ -496,6 +712,22 @@ for (const backend of BACKENDS) {
       })
     }
 
+    if (backend !== 'mysql') {
+      it('pads an array when writing past its end, as MongoDB does', async () => {
+        const after = await update({ $set: { 'grid.5': [1] } })
+        assert.equal(after.grid?.length, 6)
+        assert.deepEqual(after.grid?.[5], [1])
+      })
+
+      it('rejects creating a field under a null parent, as MongoDB does', async () => {
+        await assert.rejects(
+          update({ $set: { 'nothing.0.name': 'x' } }),
+          /Cannot create field|nonexistent|null/i
+        )
+        assert.deepEqual(await first(), BASKETS[0])
+      })
+    }
+
     it('treats digits as a key when the parent is an object', async () => {
       assert.deepEqual(await ids({ 'byYear.0.name': 'zero' }), ['basket-1'])
       const after = await update({
@@ -604,6 +836,10 @@ class SchemaProduct extends Schema.from(
 const COPIES: Array<[Backend, Backend]> = [
   ['mongodb', 'mysql'],
   ['mysql', 'mongodb'],
+  ['mongodb', 'memory'],
+  ['memory', 'mongodb'],
+  ['mysql', 'memory'],
+  ['memory', 'mysql'],
 ]
 for (const [from, to] of COPIES) {
   describe(`copy a collection from ${from} to ${to}`, () => {
@@ -658,60 +894,65 @@ for (const [from, to] of COPIES) {
   })
 }
 
-describe('migrate documents with MongoDB ObjectIds to MySQL', () => {
-  interface Note {
-    _id?: unknown
-    text: string
-    parentId?: unknown
-  }
-  let modelManager: ModelManager
+for (const targetBackend of ['mysql', 'memory'] as Backend[]) {
+  describe(`migrate documents with MongoDB ObjectIds to ${targetBackend}`, () => {
+    interface Note {
+      _id?: unknown
+      text: string
+      parentId?: unknown
+    }
+    let modelManager: ModelManager
 
-  before(async () => {
-    modelManager = await managerWith(
-      [
-        { name: 'from', type: 'mongodb' },
-        { name: 'to', type: 'mysql' },
-      ],
-      [
-        new Repo<Note>({ name: 'xb_note_source', dataSource: 'from' } as never),
-        new Repo<Note>({ name: 'xb_note_target', dataSource: 'to' } as never),
-      ]
+    before(async () => {
+      modelManager = await managerWith(
+        [
+          { name: 'from', type: 'mongodb' },
+          { name: 'to', type: targetBackend },
+        ],
+        [
+          new Repo<Note>({
+            name: 'xb_note_source',
+            dataSource: 'from',
+          } as never),
+          new Repo<Note>({ name: 'xb_note_target', dataSource: 'to' } as never),
+        ]
+      )
+    })
+    after(() =>
+      shutdownAfterClean(modelManager, ['xb_note_source', 'xb_note_target'])
     )
+
+    it('converts each 24-character ObjectId to a 15 to 17 character id, references included, and back', async () => {
+      const source = modelManager.getRepo<Note>('xb_note_source')
+      const target = modelManager.getRepo<Note>('xb_note_target')
+      await clean(modelManager, ['xb_note_source', 'xb_note_target'])
+
+      // MongoDB generates the ObjectIds. The second note refers to the first.
+      const first = await source.insertOne({ text: 'first' })
+      await source.insertOne({ text: 'second', parentId: first.id })
+
+      // The recipe: a MySQL _id column holds 17 characters, so re-encode every ObjectId, in _id and in
+      // each field that refers to one. The encoding is lossless in both directions.
+      const toId = (value: unknown) => bsonIdToUniqueId(String(value))
+      for (const doc of await source.find({}, { sort: { text: -1 } })) {
+        await target.insertOne({
+          ...doc,
+          _id: toId(doc._id),
+          ...(doc.parentId ? { parentId: toId(doc.parentId) } : {}),
+        })
+      }
+
+      const copied = await target.find({}, { sort: { text: -1 } })
+      assert.equal(copied.length, 2)
+      for (const note of copied) {
+        assert.match(String(note._id), /^[0-9A-Za-z]{15,17}$/)
+      }
+      const [firstCopy, secondCopy] = [
+        copied.find((n) => n.text === 'first'),
+        copied.find((n) => n.text === 'second'),
+      ]
+      assert.equal(secondCopy?.parentId, firstCopy?._id)
+      assert.equal(uniqueIdToBsonId(String(firstCopy?._id)), String(first.id))
+    })
   })
-  after(() =>
-    shutdownAfterClean(modelManager, ['xb_note_source', 'xb_note_target'])
-  )
-
-  it('converts each 24-character ObjectId to a 15 to 17 character id, references included, and back', async () => {
-    const source = modelManager.getRepo<Note>('xb_note_source')
-    const target = modelManager.getRepo<Note>('xb_note_target')
-    await clean(modelManager, ['xb_note_source', 'xb_note_target'])
-
-    // MongoDB generates the ObjectIds. The second note refers to the first.
-    const first = await source.insertOne({ text: 'first' })
-    await source.insertOne({ text: 'second', parentId: first.id })
-
-    // The recipe: a MySQL _id column holds 17 characters, so re-encode every ObjectId, in _id and in
-    // each field that refers to one. The encoding is lossless in both directions.
-    const toId = (value: unknown) => bsonIdToUniqueId(String(value))
-    for (const doc of await source.find({}, { sort: { text: -1 } })) {
-      await target.insertOne({
-        ...doc,
-        _id: toId(doc._id),
-        ...(doc.parentId ? { parentId: toId(doc.parentId) } : {}),
-      })
-    }
-
-    const copied = await target.find({}, { sort: { text: -1 } })
-    assert.equal(copied.length, 2)
-    for (const note of copied) {
-      assert.match(String(note._id), /^[0-9A-Za-z]{15,17}$/)
-    }
-    const [firstCopy, secondCopy] = [
-      copied.find((n) => n.text === 'first'),
-      copied.find((n) => n.text === 'second'),
-    ]
-    assert.equal(secondCopy?.parentId, firstCopy?._id)
-    assert.equal(uniqueIdToBsonId(String(firstCopy?._id)), String(first.id))
-  })
-})
+}

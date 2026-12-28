@@ -16,6 +16,8 @@ import {
 } from './interface'
 import { MongodbFilterNormaliser } from './mongodb/mongodb-filter-normaliser'
 import { MongodbTransactionLease } from './mongodb/mongodb-transaction-lease'
+import { DocumentGrouper } from './document-grouper'
+import { DuplicateKeyError } from './errors'
 
 export interface DataSourceMongodbConfig {
   url: string
@@ -131,40 +133,13 @@ export class DataSourceMongodb implements DataSourceInterface {
     query?: QuerySelection,
     session?: ClientSession
   ): Promise<Array<{ _id: any; count: number }>> {
-    query = query ? query : {}
-    let collection = this.getCollection(collectionName)
-
-    /*
-    var groupFields = ['width', 'height'];
-    var docs = [
-      {width: 10, height: 20},
-      {width: 10, height: 20},
-      {width: 10, height: 20},
-      {width: 3, height: 5},
-      {width: 3, height: 5},
-    ];
-    var result = [
-      {_id: {width: 10, height: 20}, count: 3},
-      {_id: {width: 3, height: 5}, count: 2}
-    ];
-    */
-    let pipeline: QueryPipeline[] = []
-    if (query) pipeline.push({ $match: this.filters.normalise(query) })
-    let aggregateId = {}
-    groupFields.forEach((field) => {
-      aggregateId[field] = '$' + field
-    })
-    pipeline.push({
-      $group: {
-        _id: aggregateId,
-        count: { $sum: 1 },
-      },
-    })
-    pipeline.push({ $project: { count: 1 } })
-
-    return await collection
-      .aggregate(pipeline, this.sessionOptions({}, session))
-      .toArray()
+    const docs = await this.find<Record<string, any>>(
+      collectionName,
+      query,
+      undefined,
+      session
+    )
+    return new DocumentGrouper().groupCount(docs, groupFields)
   }
 
   async findGroup<Type>(
@@ -173,43 +148,13 @@ export class DataSourceMongodb implements DataSourceInterface {
     query?: QuerySelection,
     session?: ClientSession
   ): Promise<Type[]> {
-    query = query ? query : {}
-    var collection = this.getCollection(collectionName)
-
-    /*
-    var groupFields = ['userId'];
-    var docs = [
-      {_id: 1, userId: 1, created: new ISODate("2020-01-01T00:00:00Z")},
-      {_id: 2, userId: 1, created: new ISODate("2020-01-01T00:00:00Z")},
-      {_id: 3, userId: 2, created: new ISODate("2020-01-01T00:00:00Z")},
-      {_id: 4, userId: 2, created: new ISODate("2020-01-01T00:00:00Z")},
-      {_id: 5, userId: 2, created: new ISODate("2020-01-01T00:00:00Z")},
-    ];
-    var result = [
-      {_id: 1, userId: 1, created: new ISODate("2020-01-01T00:00:00Z")},
-      {_id: 3, userId: 2, created: new ISODate("2020-01-01T00:00:00Z")}
-    ];
-    */
-
-    var pipeline: QueryPipeline[] = []
-    if (query) pipeline.push({ $match: this.filters.normalise(query) })
-    var aggregateId = {}
-    groupFields.forEach((field) => {
-      aggregateId[field] = '$' + field
-    })
-    pipeline.push({
-      $group: {
-        _id: aggregateId,
-        data: { $first: '$$ROOT' },
-      },
-    })
-    pipeline.push({
-      $replaceRoot: { newRoot: '$data' },
-    })
-
-    return await collection
-      .aggregate(pipeline, this.sessionOptions({}, session))
-      .toArray()
+    const docs = await this.find<Record<string, any>>(
+      collectionName,
+      query,
+      undefined,
+      session
+    )
+    return new DocumentGrouper().findGroup(docs, groupFields) as Type[]
   }
 
   async insertMany<Type>(
@@ -220,9 +165,8 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<QueryPersistResultInsertMany> {
     options = options ? options : {}
     var collection = this.getCollection(collectionName)
-    var response = await collection.insertMany(
-      objects,
-      this.sessionOptions(options, session)
+    var response = await this.write(() =>
+      collection.insertMany(objects, this.sessionOptions(options, session))
     )
     return {
       count: response.insertedCount,
@@ -238,9 +182,8 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<QueryPersistResultInsertOne> {
     options = options ? options : {}
     var collection = this.getCollection(collectionName)
-    var response = await collection.insertOne(
-      object,
-      this.sessionOptions(options, session)
+    var response = await this.write(() =>
+      collection.insertOne(object, this.sessionOptions(options, session))
     )
     return {
       count: response.insertedCount,
@@ -257,10 +200,12 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<QueryPersistResult> {
     options = options ? options : {}
     var collection = this.getCollection(collectionName)
-    var response = await collection.updateMany(
-      this.filters.normalise(querySelect),
-      queryUpdate,
-      this.sessionOptions(options, session)
+    var response = await this.write(() =>
+      collection.updateMany(
+        this.filters.normalise(querySelect),
+        queryUpdate,
+        this.sessionOptions(options, session)
+      )
     )
     return { count: response.modifiedCount + response.upsertedCount }
   }
@@ -274,10 +219,12 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<QueryPersistResult> {
     options = options ? options : {}
     var collection = this.getCollection(collectionName)
-    var response = await collection.updateOne(
-      this.filters.normalise(querySelect),
-      queryUpdate,
-      this.sessionOptions(options, session)
+    var response = await this.write(() =>
+      collection.updateOne(
+        this.filters.normalise(querySelect),
+        queryUpdate,
+        this.sessionOptions(options, session)
+      )
     )
     return { count: response.modifiedCount + response.upsertedCount }
   }
@@ -291,10 +238,12 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<QueryPersistResultUpsert> {
     options = options ? options : {}
     const collection = this.getCollection(collectionName)
-    const response = await collection.updateMany(
-      this.filters.normalise(filter),
-      update,
-      this.sessionOptions({ ...options, upsert: true }, session)
+    const response = await this.write(() =>
+      collection.updateMany(
+        this.filters.normalise(filter),
+        update,
+        this.sessionOptions({ ...options, upsert: true }, session)
+      )
     )
     return {
       count: response.modifiedCount + response.upsertedCount,
@@ -312,10 +261,12 @@ export class DataSourceMongodb implements DataSourceInterface {
   ): Promise<QueryPersistResultUpsert> {
     options = options ? options : {}
     const collection = this.getCollection(collectionName)
-    const response = await collection.updateOne(
-      this.filters.normalise(filter),
-      update,
-      this.sessionOptions({ ...options, upsert: true }, session)
+    const response = await this.write(() =>
+      collection.updateOne(
+        this.filters.normalise(filter),
+        update,
+        this.sessionOptions({ ...options, upsert: true }, session)
+      )
     )
     return {
       count: response.modifiedCount + response.upsertedCount,
@@ -413,9 +364,11 @@ export class DataSourceMongodb implements DataSourceInterface {
     })
     // ordered: true is forced (not left to caller override) to keep semantics uniform with the
     // other DataSourceInterface implementations, none of which expose an unordered mode
-    const response = await collection.bulkWrite(
-      driverOps,
-      this.sessionOptions({ ...options, ordered: true }, session)
+    const response = await this.write(() =>
+      collection.bulkWrite(
+        driverOps,
+        this.sessionOptions({ ...options, ordered: true }, session)
+      )
     )
     return {
       insertedCount: response.insertedCount,
@@ -444,7 +397,15 @@ export class DataSourceMongodb implements DataSourceInterface {
     options?: IndexOptions
   ): Promise<any> {
     var collection = this.getCollection(collectionName)
-    return collection.createIndex(indexSpec, options)
+    return this.write(() => collection.createIndex(indexSpec, options))
+  }
+
+  private async write(run: () => Promise<any>): Promise<any> {
+    try {
+      return await run()
+    } catch (error) {
+      throw DuplicateKeyError.normalise(error)
+    }
   }
 
   dropIndex(collectionName: string, indexName: string): Promise<any> {

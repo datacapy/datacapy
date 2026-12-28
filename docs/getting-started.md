@@ -89,7 +89,7 @@ endpoints, with what path, verb and role.
 ```ts
 // src/server.ts
 import Server, {
-  DataSourceMock,
+  DataSourceMemory,
   Repo,
   Service,
   ServerAclRoleAssessor,
@@ -143,7 +143,7 @@ server.modelManager.addSchemas([new SchemaNote()])
 server.modelManager.addConstructors([Note])
 server.modelManager.addDataSource(
   'db',
-  new DataSourceMock({
+  new DataSourceMemory({
     note: [{ _id: 'n1', text: 'Hello', owner: 'kevin', status: 'published' }],
   }),
 )
@@ -190,7 +190,7 @@ server.init().then(() => server.start())
 - The endpoint is named after the method (`get`), and `@route` and `@acl` set its path, verbs and role.
 - `e.Param` makes `id` a required string read from the URL; the server validates and casts it.
 - Typed errors map to response statuses.
-- For production, swap `DataSourceMock` for MySQL, MongoDB or another store; service code is unchanged.
+- For production, swap `DataSourceMemory` for MySQL, MongoDB or another store; service code is unchanged.
 - All tags: the [endpoint generator](../package/codegen/docs/endpoints.md). To write the config by hand
   instead, see the [`server` quick start](../package/server/docs/quick-start.md).
 

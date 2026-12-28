@@ -1,5 +1,5 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('constructor', function () {
   it('should return entity objects if constructor specified in repo schema', async () => {
@@ -27,7 +27,7 @@ describe('constructor', function () {
       schema: { $construct: 'User' },
       constructors: [User],
     }) as Repo<User>
-    user.dataSource = new MockDataSource(data)
+    user.dataSource = new DataSourceMemory(data)
 
     var docs = await user.find()
     expect(typeof docs[0].getFullname).toBe('function')
@@ -65,7 +65,7 @@ describe('constructor', function () {
       userTimezone: [{ _id: '1', userId: '1', name: 'Europe/London' }],
       user: [{ _id: '1', name: 'Kevin Foster' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var userRepo = new Repo({
       name: 'user',
@@ -140,7 +140,7 @@ describe('constructor', function () {
       timezone: [{ _id: '1', name: 'Europe/London', countryId: '1' }],
       user: [{ _id: '1', name: 'Kevin Foster', timeZoneId: '1' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var userRepo = new Repo({
       name: 'user',
@@ -241,7 +241,7 @@ describe('constructor', function () {
       },
       constructors: [Contact],
     }) as Repo<User>
-    user.dataSource = new MockDataSource(data)
+    user.dataSource = new DataSourceMemory(data)
 
     var docs = await user.find()
     expect(typeof docs[0].contact?.getAddress).toBe('function')
@@ -319,7 +319,7 @@ describe('constructor', function () {
       },
       constructors: [Contact],
     }) as Repo<Website>
-    website.dataSource = new MockDataSource(data)
+    website.dataSource = new DataSourceMemory(data)
 
     var docs = await website.find()
     expect(typeof docs[0].users[0].contact?.getAddress).toBe('function')

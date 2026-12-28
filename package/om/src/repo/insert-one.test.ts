@@ -1,13 +1,12 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('insertOne()', () => {
   it('should type cast documents', async () => {
-    let data = {
-      user: [{ _id: '1', name: 'Kevin', number: '123', string: 543 }],
-    }
+    let data = { user: [] }
+    let doc = { _id: '1', name: 'Kevin', number: '123', string: 543 }
 
-    const dataSource = new MockDataSource(data)
+    const dataSource = new DataSourceMemory(data)
     let user = new Repo({
       name: 'user',
       schema: {
@@ -18,17 +17,16 @@ describe('insertOne()', () => {
     })
     user.dataSource = dataSource
 
-    await user.insertOne(data.user[0], { filterPrivate: true })
+    await user.insertOne(doc, { filterPrivate: true })
     expect(dataSource.dataInsert[0].number).toBe(123)
     expect(dataSource.dataInsert[0].string).toBe('543')
   })
 
   it('should filter private fields', async () => {
-    let data = {
-      user: [{ _id: '1', name: 'Kevin', cannotInsertThisValue: 'test' }],
-    }
+    let data = { user: [] }
+    let doc = { _id: '1', name: 'Kevin', cannotInsertThisValue: 'test' }
 
-    const dataSource = new MockDataSource(data)
+    const dataSource = new DataSourceMemory(data)
     let user = new Repo({
       name: 'user',
       schema: {
@@ -38,17 +36,16 @@ describe('insertOne()', () => {
     })
     user.dataSource = dataSource
 
-    await user.insertOne(data.user[0], { filterPrivate: true })
+    await user.insertOne(doc, { filterPrivate: true })
     expect(dataSource.dataInsert[0].name).toBe('Kevin')
     expect(dataSource.dataInsert[0].cannotInsertThisValue).toBeUndefined()
   })
 
   it('should filter private "write" fields', async () => {
-    let data = {
-      user: [{ _id: '1', name: 'Kevin', cannotInsertThisValue: 'test' }],
-    }
+    let data = { user: [] }
+    let doc = { _id: '1', name: 'Kevin', cannotInsertThisValue: 'test' }
 
-    const dataSource = new MockDataSource(data)
+    const dataSource = new DataSourceMemory(data)
     let user = new Repo({
       name: 'user',
       schema: {
@@ -58,17 +55,16 @@ describe('insertOne()', () => {
     })
     user.dataSource = dataSource
 
-    await user.insertOne(data.user[0], { filterPrivate: true })
+    await user.insertOne(doc, { filterPrivate: true })
     expect(dataSource.dataInsert[0].name).toBe('Kevin')
     expect(dataSource.dataInsert[0].cannotInsertThisValue).toBeUndefined()
   })
 
   it('should not filter private "read" fields', async () => {
-    let data = {
-      user: [{ _id: '1', name: 'Kevin', canInsertThisValue: 'test' }],
-    }
+    let data = { user: [] }
+    let doc = { _id: '1', name: 'Kevin', canInsertThisValue: 'test' }
 
-    const dataSource = new MockDataSource(data)
+    const dataSource = new DataSourceMemory(data)
     let user = new Repo({
       name: 'user',
       schema: {
@@ -78,17 +74,16 @@ describe('insertOne()', () => {
     })
     user.dataSource = dataSource
 
-    await user.insertOne(data.user[0], { filterPrivate: true })
+    await user.insertOne(doc, { filterPrivate: true })
     expect(dataSource.dataInsert[0].name).toBe('Kevin')
     expect(dataSource.dataInsert[0].canInsertThisValue).toBe('test')
   })
 
   it('should not filter private fields by default', async () => {
-    let data = {
-      user: [{ _id: '1', name: 'Kevin', canInsertThisValue: 'test' }],
-    }
+    let data = { user: [] }
+    let doc = { _id: '1', name: 'Kevin', canInsertThisValue: 'test' }
 
-    const dataSource = new MockDataSource(data)
+    const dataSource = new DataSourceMemory(data)
     let user = new Repo({
       name: 'user',
       schema: {
@@ -98,7 +93,7 @@ describe('insertOne()', () => {
     })
     user.dataSource = dataSource
 
-    await user.insertOne(data.user[0])
+    await user.insertOne(doc)
     expect(dataSource.dataInsert[0].name).toBe('Kevin')
     expect(dataSource.dataInsert[0].canInsertThisValue).toBe('test')
   })

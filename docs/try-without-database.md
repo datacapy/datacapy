@@ -52,7 +52,7 @@ Run `datacapy-gen` to write `Order.schema.ts` and `Customer.schema.ts` beside th
 seeded with data:
 
 ```ts
-import { ModelManager, Repo, DataSourceMock, RepoRelationBuilder as relb } from '@datacapy/om'
+import { ModelManager, Repo, DataSourceMemory, RepoRelationBuilder as relb } from '@datacapy/om'
 import genUniqueId from '@datacapy/id'
 
 import { Customer } from './Customer'
@@ -86,7 +86,7 @@ const modelManager = new ModelManager({
 })
 modelManager.addDataSource(
   'db',
-  new DataSourceMock({
+  new DataSourceMemory({
     customer: [{ _id: adaId, name: 'Ada Lovelace' }],
     order: [
       { _id: genUniqueId(), number: '#1001', total: 42, customerId: adaId },

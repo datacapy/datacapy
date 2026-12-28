@@ -16,9 +16,10 @@ export interface Logger extends Console {}
 
 export interface ModelManagerConfigDataSource {
   name?: string
-  type?: 'mongodb' | 'mock' | 'mysql' | 'dynamic' | string
+  type?: 'mongodb' | 'memory' | 'mysql' | 'dynamic' | string
   config?: { [key: string]: any }
   data?: { [key: string]: any }
+  options?: { historyLimit?: number; maxDocuments?: number }
 }
 
 export interface ModelManagerConfig {

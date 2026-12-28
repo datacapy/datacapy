@@ -12,8 +12,8 @@ export class RepoQueryGuard {
 
   // Merges a `deletedAt` exclusion condition into `query` when this repo has soft delete enabled,
   // unless the caller passed `includeDeleted` or the query already targets `deletedAt` explicitly.
-  // Merged as a sibling top-level key (implicit AND, matching both DataSourceMock and Mongo
-  // query semantics) rather than wrapped in `$and` - DataSourceMock has no `$and` support.
+  // Merged as a sibling top-level key (implicit AND, matching Mongo query semantics)
+  // rather than wrapped in `$and`.
   // Matches documents where `deletedAt` is explicitly null OR the field is entirely absent
   // (pre-existing documents from before soft delete was enabled on this repo). `$in: [null]`
   // looks equivalent but is NOT: the MySQL JSON datasource translates it to a JSON_TYPE check

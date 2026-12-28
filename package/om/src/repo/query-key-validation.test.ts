@@ -1,5 +1,5 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 type User = {
   _id: string
@@ -12,7 +12,9 @@ const makeRepo = (schema: object = {}, config: object = {}) => {
     schema,
     ...config,
   }) as Repo<User>
-  repo.dataSource = new MockDataSource({ user: [{ _id: '1', name: 'Kevin' }] })
+  repo.dataSource = new DataSourceMemory({
+    user: [{ _id: '1', name: 'Kevin' }],
+  })
   return repo
 }
 

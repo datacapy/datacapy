@@ -12,11 +12,13 @@ MongoDB also accepts its own native operators, but code that uses them is tied t
 | Existence  | `$exists`, `$type`                                        |
 | String     | `$regex` (with `$options`)                                |
 
-`$like` is a MySQL-only operator. There is no `$elemMatch` in the portable set.
+`$like` is not in the portable set: MySQL and the memory datasource support it, MongoDB does not.
+There is no `$elemMatch` in the portable set; MongoDB and the memory datasource accept it.
 
 `repo.groupCount(fields, query)` and `repo.findGroup(fields, query)` are separate calls with their own
-return shape: `{ _id, count }` rows and grouped rows. They group by top-level fields and take the same
-filter as `find()`. They do not match inside nested arrays.
+return shape: `{ _id, count }` rows and one matching document per distinct group, in first-seen order.
+Missing fields group as `null`. They take the same filter as `find()`. They do not match inside nested
+arrays.
 
 ## `$regex`
 
@@ -50,5 +52,5 @@ not served by an index, unless the field has a millisecond date column, as an in
 
 ## Not portable
 
-`$like` is MySQL only. `$elemMatch` and the other MongoDB-native operators work only on MongoDB.
-Code that uses them is tied to that datasource.
+`$like` works on MySQL and the memory datasource, not MongoDB. `$elemMatch` works on MongoDB and
+the memory datasource. Code that uses them is tied to those datasources.

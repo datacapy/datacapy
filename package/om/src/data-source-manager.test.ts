@@ -1,6 +1,6 @@
 import DataSourceManager from 'data-source-manager'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 import { DataSourceContext, DataSourceLookup } from 'data-source'
 
 // A DataSourceLookup that must never actually be invoked in these tests —
@@ -25,7 +25,7 @@ describe('DataSourceManager', () => {
     manager.setDataSourceLookup(dsName, unusedLookup)
 
     // Pre-seed the registry so getOrCreate() resolves without a real lookup/connection.
-    const mockDataSource = new MockDataSource({})
+    const mockDataSource = new DataSourceMemory({})
     return manager
       .dataSourceRegistry!.getOrCreate(registryKey, async () => mockDataSource)
       .then(() => {

@@ -1,7 +1,7 @@
 import { SchemaBuilder as sb } from '@datacapy/schema'
 import { Repo, RepoConfigInput } from './repo'
 import { RepoIndexBuilder as repib } from './builder/index-builder'
-import { DataSourceMock } from 'data-source/mock'
+import { DataSourceMemory } from 'data-source/memory'
 
 const createdOptions = async (indexes: RepoConfigInput['indexes']) => {
   const repo = new Repo({
@@ -13,7 +13,7 @@ const createdOptions = async (indexes: RepoConfigInput['indexes']) => {
     }),
     indexes,
   })
-  const dataSource = new DataSourceMock({})
+  const dataSource = new DataSourceMemory({})
   const createIndex = jest.spyOn(dataSource, 'createIndex')
   repo.dataSource = dataSource
   await repo.createIndexes()

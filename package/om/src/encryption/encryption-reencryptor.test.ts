@@ -3,12 +3,12 @@ import Schema from '@datacapy/schema'
 import { SchemaEncryptionServiceRsa } from './encryption-service-rsa'
 import { EncryptionReencryptor } from './encryption-reencryptor'
 import Repo from '../repo'
-import MockDataSource from '../data-source/mock'
+import DataSourceMemory from '../data-source/memory'
 
 type Row = Record<string, any>
 
 // The stock mock ignores sort, comparison operators and update bodies.
-class StoreDataSource extends MockDataSource {
+class StoreDataSource extends DataSourceMemory {
   writes = 0
 
   async find(collection: string, query: Row = {}, options: Row = {}) {

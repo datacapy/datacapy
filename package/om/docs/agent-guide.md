@@ -55,7 +55,7 @@ async function main() {
     dataSources: [
       {
         name: 'db',
-        type: 'mock',
+        type: 'memory',
         data: { author: [{ _id: 'a1', name: 'Ursula' }], book: [] },
       },
     ],
@@ -82,9 +82,7 @@ main()
 | Misspelling `dataSource`                                 | The first non-dynamic datasource is used | Check the name against `dataSources`                 |
 | Querying an encrypted field                              | The match is against ciphertext          | Query another field                                  |
 | `required()` to reject `null`                            | `null` is accepted                       | Add `.notNull()`                                     |
-| Range query or sort against the mock                     | Empty result, or unsorted                | Use a real database                                  |
 | Reading a has-many relation you did not populate         | It can read as `[]`                      | Populate it, or drop the field                       |
-| Testing writes against the mock                          | Reads do not change                      | See below                                            |
 
 ## Catch stale query keys
 
@@ -97,14 +95,16 @@ are checked.
 Use `repo.withDataSource(context, async (dataSource) => ...)`. It releases the
 datasource for you, which a bare `getDataSource` call does not.
 
-## The mock datasource
+## The memory datasource
 
-It is a test double. Reads filter the seeded `data` with equality, `$in`,
-`$exists`, `$or` and `$and` only: any other operator, such as `$gte` or `$ne`,
-matches nothing, and `sort` and `skip` are ignored. Writes are recorded in
-`dataInsert` and `dataUpdate` and never applied, write counts are fixed, and no
-indexes are created. Use it to check what a service reads and writes, not to
-prove that data round trips. For that, use a real MySQL or MongoDB.
+`type: 'memory'` (`DataSourceMemory`) is a stateful in-memory store. Reads and
+writes behave like the database contract: filters, sorting, dates, updates and
+deletes apply, `_id` and unique indexes are enforced, and writes are visible to
+later reads. It is bounded by `historyLimit` (default 1000 entries per write
+history array, 0 disables it) and `maxDocuments` (default 100000 per collection,
+`Infinity` disables it), and `close()` clears its state. Concurrent transactions
+share state with no isolation, so the last commit or rollback wins. Use MySQL or
+MongoDB when you need persistence or isolation.
 
 ## Referenced schemas
 
@@ -127,5 +127,6 @@ A schema used through `sb.ref` must also be listed in `ModelManager`'s
   before changing models.
 - Alias builders as sb, relb, repib. Date indexes need .timestamp(). Relations
   need populate.
-- The mock datasource does not apply writes.
+- The memory datasource is stateful and enforces unique indexes; its concurrent
+  transactions have no isolation.
 ```

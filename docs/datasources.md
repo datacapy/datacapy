@@ -4,7 +4,7 @@
 | ---------- | ------------------------------------------------------------------------- |
 | MongoDB    | Natively, as a document in a collection.                                  |
 | MySQL      | As JSON in one column, with promoted fields as indexed generated columns. |
-| Mock       | In memory, seeded with data. Serves reads; it does not keep writes.       |
+| Memory     | In memory, stateful, seeded with data and discarded on `close()`.         |
 
 The schema is enforced by the application on every datasource: DataCapy casts and validates before it
 writes. "Document" does not mean "no schema".
@@ -55,6 +55,18 @@ await repo.createIndex({ email: 1 }, { name: 'idx_email' })
   [Architecture](../package/om/docs/architecture.md#transactions).
 
 Details and type hints for dates and numbers: [MySQL Indexes](../package/om/docs/mysql-indexes.md).
+
+## Memory
+
+`DataSourceMemory` (`type: 'memory'`) is a stateful in-memory store for tests and local development.
+It filters, sorts, projects, updates, deletes and groups like the other datasources, assigns `_id`
+values, and enforces unique indexes. Each collection is bounded by `maxDocuments` (default 100000,
+`Infinity` disables it) and write history by `historyLimit` (default 1000 entries per array, `0`
+disables it); configure them with `new DataSourceMemory(data, { historyLimit, maxDocuments })` or
+`{ name, type: 'memory', data, options }` in `ModelManager`. `close()` releases everything, and
+transactions keep a rollback snapshot without isolation between concurrent transactions. A unique
+index or `_id` violation throws `DuplicateKeyError` with `code: 'ER_DUP_ENTRY'` and `errno: 1062` on
+every datasource, with no field value in the message.
 
 ## Moving between datasources
 

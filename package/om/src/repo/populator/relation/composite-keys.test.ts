@@ -1,7 +1,7 @@
 import { RelationBelongsToOne } from 'repo/populator/relation/belongs-to-one'
 import { RelationHasMany } from 'repo/populator/relation/has-many'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('Composite Keys', function () {
   it('should populate belongsToOne with composite keys', async () => {
@@ -50,7 +50,7 @@ describe('Composite Keys', function () {
     const surveyParticipant = new Repo({
       name: 'surveyParticipant',
     })
-    surveyParticipant.dataSource = new MockDataSource(data)
+    surveyParticipant.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToOne()
     const docs = await repoPopulator.populate(
@@ -105,7 +105,7 @@ describe('Composite Keys', function () {
     const response = new Repo({
       name: 'response',
     })
-    response.dataSource = new MockDataSource(data)
+    response.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationHasMany()
     const docs = await repoPopulator.populate(
@@ -157,7 +157,7 @@ describe('Composite Keys', function () {
     const customer = new Repo({
       name: 'customer',
     })
-    customer.dataSource = new MockDataSource(data)
+    customer.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToOne()
     const docs = await repoPopulator.populate(
@@ -199,7 +199,7 @@ describe('Composite Keys', function () {
     const customer = new Repo({
       name: 'customer',
     })
-    customer.dataSource = new MockDataSource(data)
+    customer.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToOne()
     const docs = await repoPopulator.populate(
@@ -249,7 +249,7 @@ describe('Composite Keys', function () {
     const account = new Repo({
       name: 'account',
     })
-    account.dataSource = new MockDataSource(data)
+    account.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToOne()
     const docs = await repoPopulator.populate(

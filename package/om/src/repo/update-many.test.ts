@@ -1,5 +1,5 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('updateMany()', function () {
   it('should filter private "write" fields', async () => {
@@ -17,7 +17,7 @@ describe('updateMany()', function () {
         cannotInsertThisValue: { $type: String, $filter: { private: 'write' } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.updateMany({}, updateData, { filterPrivate: true })
@@ -42,7 +42,7 @@ describe('updateMany()', function () {
         canUpdateThisValue: { $type: String, $filter: { private: 'read' } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.updateMany({}, updateData, { filterPrivate: true })
@@ -65,7 +65,7 @@ describe('updateMany()', function () {
         canUpdateThisValue: { $type: String, $filter: { private: true } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.updateMany({}, updateData)
@@ -88,7 +88,7 @@ describe('updateMany()', function () {
         cannotInsertThisValue: { $type: String, $filter: { private: true } },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.updateMany({}, updateData, { filterPrivate: true })
@@ -113,7 +113,7 @@ describe('updateMany()', function () {
         string: { $type: String },
       },
     })
-    const dataSource = new MockDataSource({})
+    const dataSource = new DataSourceMemory({})
     user.dataSource = dataSource
 
     await user.updateMany({}, updateData, { filterPrivate: true })

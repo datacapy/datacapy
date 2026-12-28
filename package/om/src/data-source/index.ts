@@ -1,5 +1,6 @@
 export * from './interface'
-export * from './mock'
+export * from './errors'
+export * from './memory'
 export * from './mongodb'
 export * from './mysql'
 export * from './redis'

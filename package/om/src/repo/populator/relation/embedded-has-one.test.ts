@@ -1,6 +1,6 @@
 import { RelationEmbeddedHasOne } from 'repo/populator/relation/embedded-has-one'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('RelationEmbeddedHasOne', () => {
   it('should populate', async () => {
@@ -16,7 +16,7 @@ describe('RelationEmbeddedHasOne', () => {
     const doc = new Repo({
       name: 'docs',
     })
-    doc.dataSource = new MockDataSource(data)
+    doc.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationEmbeddedHasOne()
     // See RepoPopulateRelation.normalizeOptions() comments for description of relation options
@@ -51,7 +51,7 @@ describe('RelationEmbeddedHasOne', () => {
     const doc = new Repo({
       name: 'docs',
     })
-    doc.dataSource = new MockDataSource(data)
+    doc.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationEmbeddedHasOne()
     // See RepoPopulateRelation.normalizeOptions() comments for description of relation options

@@ -144,10 +144,11 @@ export abstract class MysqlForwardingDataSource implements Pick<
   async findGroup<Type>(
     tableName: string,
     groupFields: string[],
-    query?: QuerySelection
+    query?: QuerySelection,
+    options?: QuerySelectionOptions
   ): Promise<Type[]> {
     this.assertOpen()
-    return this.queryOps.findGroup<Type>(tableName, groupFields, query)
+    return this.queryOps.findGroup<Type>(tableName, groupFields, query, options)
   }
 
   async groupCount(

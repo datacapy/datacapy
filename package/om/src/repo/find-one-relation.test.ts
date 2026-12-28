@@ -1,5 +1,5 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('relation', function () {
   it('should populate hasOne relation', async () => {
@@ -21,7 +21,7 @@ describe('relation', function () {
       userTimezone: [{ _id: '1', userId: '1', name: 'Europe/London' }],
       user: [{ _id: '1', name: 'Kevin Foster' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var user = new Repo({
       name: 'user',
@@ -93,7 +93,7 @@ describe('relation', function () {
       ],
       surveyParticipant: [{ _id: 'part1', surveyId: 's1', workspaceId: 'p1' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var surveyParticipant = new Repo({
       name: 'surveyParticipant',
@@ -143,7 +143,7 @@ describe('relation', function () {
       userTimezone: [{ _id: '1', name: 'Europe/London' }],
       user: [{ _id: '1', name: 'Kevin Foster', userTimezoneId: '1' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var user = new Repo({
       name: 'user',
@@ -197,7 +197,7 @@ describe('relation', function () {
         { _id: '4', name: 'Kid A', artistId: '1' },
       ],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var artist = new Repo({
       name: 'artist',
@@ -254,7 +254,7 @@ describe('relation', function () {
         },
       },
     }) as Repo<User>
-    user.dataSource = new MockDataSource(data)
+    user.dataSource = new DataSourceMemory(data)
     user.repos['user'] = user
 
     var doc = await user.findOne()
@@ -284,7 +284,7 @@ describe('relation', function () {
       userTimezone: [{ _id: '1', name: 'Europe/London' }],
       user: [{ _id: '1', timezoneId: '1', name: 'Kevin Foster' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var userRepo = new Repo({
       name: 'user',
@@ -329,7 +329,7 @@ describe('relation', function () {
       userTimezone: [{ _id: '1', name: 'Europe/London' }],
       user: [{ _id: '1', timezoneId: '1', name: 'Kevin Foster' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var userRepo = new Repo({
       name: 'user',
@@ -381,7 +381,7 @@ describe('relation', function () {
       userTimezone: [{ _id: '1', countryId: '1', name: 'Europe/London' }],
       user: [{ _id: '1', userTimezoneId: '1', name: 'Kevin Foster' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var userRepo = new Repo({
       name: 'user',
@@ -453,7 +453,7 @@ describe('relation', function () {
       userTimezone: [{ _id: '1', countryId: '1', name: 'Europe/London' }],
       user: [{ _id: '1', userTimezoneId: '1', name: 'Kevin Foster' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var userRepo = new Repo({
       name: 'user',
@@ -524,7 +524,7 @@ describe('relation', function () {
       mother: [{ _id: '1', name: 'Alison' }],
       child: [{ _id: '1', motherId: '1', name: 'Kevin' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var motherRepo = new Repo({
       name: 'mother',
@@ -588,7 +588,7 @@ describe('relation', function () {
       mother: [{ _id: '1', name: 'Alison' }],
       child: [{ _id: '1', motherId: '1', name: 'Kevin' }],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var motherRepo = new Repo({
       name: 'mother',
@@ -664,7 +664,7 @@ describe('relation', function () {
         { _id: '6', motherId: '2', name: 'Alison' },
       ],
     }
-    var dataSource = new MockDataSource(data)
+    var dataSource = new DataSourceMemory(data)
 
     var motherRepo = new Repo({
       name: 'mother',

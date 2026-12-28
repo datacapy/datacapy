@@ -84,7 +84,7 @@ describe('ConfigurationManager', () => {
       const options: ServerConfig = {
         path: '/api',
         model: {
-          dataSources: [{ name: 'default', type: 'mock' }],
+          dataSources: [{ name: 'default', type: 'memory' }],
         },
       }
 

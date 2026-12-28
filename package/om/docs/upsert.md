@@ -84,13 +84,15 @@ stored with flat dotted keys are not migrated.
 
 ## Data-source behaviour
 
-All three data sources expose identical semantics:
+All four data sources expose identical semantics:
 
 - **MySQL**: attempts `UPDATE ... WHERE <filter>` first; on 0 rows affected,
   falls back to `INSERT`. With nothing to set (only `$setOnInsert`), it looks
   for a match with a `SELECT` and inserts only if there is none
 - **Redis**: scans in-memory docs for a match; on miss, calls `insertOne`
 - **MongoDB**: delegates to the driver's native `{ upsert: true }` option
+- **Memory**: updates matches in place; on miss builds the document with
+  `UpsertFilter.insertDocument`, assigns `_id` and inserts it
 
 `$setOnInsert` is handled correctly in all three: ignored in the UPDATE/patch
 path, merged into the document on the INSERT path.

@@ -62,7 +62,7 @@ class ServiceUser extends Service {
 
 async function main() {
   const modelManager = new ModelManager({
-    dataSources: [{ name: 'db', type: 'mock', data: { user: [], post: [] } }],
+    dataSources: [{ name: 'db', type: 'memory', data: { user: [], post: [] } }],
     repos: [new RepoUser(), new RepoPost()],
     services: [new ServiceUser()],
   })

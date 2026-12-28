@@ -1,5 +1,5 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 type User = {
   _id?: string
@@ -16,7 +16,7 @@ function buildSoftDeleteRepo(data: { user: User[] }) {
       deletedAt: { $type: Date, $default: null },
     },
   }) as Repo<User>
-  const dataSource = new MockDataSource(data)
+  const dataSource = new DataSourceMemory(data)
   repo.dataSource = dataSource
   return { repo, dataSource }
 }
@@ -41,7 +41,7 @@ describe('soft delete', () => {
     })
 
     const doc = await repo.findOne({ name: 'Tom' })
-    expect(doc).toBeUndefined()
+    expect(doc).toBeNull()
   })
 
   it('excludes deletedAt docs from count() by default', async () => {
@@ -73,7 +73,7 @@ describe('soft delete', () => {
       name: 'user',
       schema: { name: String, deletedAt: { $type: Date, $default: null } },
     }) as Repo<User>
-    repo.dataSource = new MockDataSource({
+    repo.dataSource = new DataSourceMemory({
       user: [{ _id: '2', name: 'Tom', deletedAt: new Date() }],
     })
 
@@ -161,7 +161,7 @@ describe('soft delete', () => {
       name: 'user',
       schema: { name: String },
     }) as Repo<User>
-    const dataSource = new MockDataSource({ user: [] })
+    const dataSource = new DataSourceMemory({ user: [] })
     repo.dataSource = dataSource
     const deleteSpy = jest.spyOn(dataSource, 'deleteOne')
 

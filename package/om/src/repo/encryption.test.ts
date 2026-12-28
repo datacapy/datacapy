@@ -2,7 +2,7 @@ import { generateKeyPairSync } from 'crypto'
 import Schema from '@datacapy/schema'
 import { SchemaEncryptionServiceRsa } from 'encryption/encryption-service-rsa'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('repo field decryption', () => {
   type User = {
@@ -30,7 +30,7 @@ describe('repo field decryption', () => {
     )
 
     const ciphertext = await encryptionService.encrypt(plaintext)
-    const dataSource = new MockDataSource({
+    const dataSource = new DataSourceMemory({
       user: [{ _id: '1', secret: ciphertext }],
     })
 

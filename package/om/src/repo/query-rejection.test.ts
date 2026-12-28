@@ -1,5 +1,5 @@
 import { Schema, SchemaBuilder as sb } from '@datacapy/schema'
-import DataSourceMock from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 import { ModelManager } from '../model-manager'
 import { Repo } from './repo'
 
@@ -7,7 +7,7 @@ import { Repo } from './repo'
 describe('Repo query rejection', () => {
   const buildRepo = async () => {
     const modelManager = new ModelManager({
-      dataSources: [new DataSourceMock({ user: [{ _id: '1' }] })],
+      dataSources: [new DataSourceMemory({ user: [{ _id: '1' }] })],
       repos: [
         new Repo({
           name: 'user',

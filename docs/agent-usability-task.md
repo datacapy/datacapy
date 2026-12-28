@@ -21,7 +21,7 @@ inside `<new-directory>/project`.
 > - Fetching an author can include their books.
 > - List books published between two dates.
 > - Reject invalid input. Only signed-in users may write.
-> - Use the in-memory mock datasource, and declare indexes as you would for MySQL.
+> - Use the memory datasource (`type: 'memory'`), and declare indexes as you would for MySQL.
 > - Prove it works with a script that makes real HTTP requests, and make `tsc --noEmit` pass.
 >
 > Learn the library only from what is in `node_modules`. Do not use the web. When done, report:

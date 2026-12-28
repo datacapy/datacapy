@@ -17,6 +17,7 @@ import { MysqlForwardingDataSource } from './mysql/mysql-forwarding-data-source'
 import { MysqlQueryOperations } from './mysql/mysql-query-operations'
 import { MysqlSchemaManager } from './mysql/mysql-schema-manager'
 import { MysqlTransactionLease } from './mysql/mysql-transaction-lease'
+import { DuplicateKeyError } from './errors'
 
 export interface DataSourceMysqlConfig extends PoolOptions {
   ensureDatabase?: boolean
@@ -62,7 +63,7 @@ export class DataSourceMysql
       sqlBuilder: this.sqlBuilder,
     })
     this.queryOps = new MysqlQueryOperations({
-      query: (sql, values) => this.pool.query(sql, values),
+      query: (sql, values) => this.query(sql, values),
       tableExists: (tableName) => this.tableExists(tableName),
       columnExists: (tableName, columnName) =>
         this.columnExists(tableName, columnName),
@@ -230,7 +231,7 @@ export class DataSourceMysql
         // reliably expose which statement failed - callers needing that precision must fall
         // back to smaller batches or per-op calls.
         await conn.rollback()
-        throw err
+        throw DuplicateKeyError.normalise(err)
       }
 
       // mysql2 unwraps the outer per-statement array when only one statement is executed
@@ -408,7 +409,11 @@ export class DataSourceMysql
   }
 
   private async query(sql: string, values?: any[]): Promise<any> {
-    return this.pool.query(sql, values)
+    try {
+      return await this.pool.query(sql, values)
+    } catch (error) {
+      throw DuplicateKeyError.normalise(error)
+    }
   }
 
   // Strips config keys that DataSourceMysql itself consumes (e.g. ensureDatabase) but that

@@ -1,5 +1,5 @@
 import { Repo } from './repo'
-import { DataSourceMock } from 'data-source/mock'
+import { DataSourceMemory } from 'data-source/memory'
 
 describe('Repo configuration errors', () => {
   it('says how to fix a repo that has no datasource', async () => {
@@ -13,7 +13,7 @@ describe('Repo configuration errors', () => {
   it('names the repo and the property when the collection name is missing', async () => {
     const repo = new Repo({ name: 'book' })
     repo.config.collectionName = undefined
-    repo.dataSource = new DataSourceMock({})
+    repo.dataSource = new DataSourceMemory({})
 
     await expect(repo.count()).rejects.toThrow(
       'No collection name provided for repo: book. Set `name` or `collectionName` in its config'

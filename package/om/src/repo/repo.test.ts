@@ -1,5 +1,5 @@
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('Repo', () => {
   describe('getName()', () => {
@@ -44,7 +44,7 @@ describe('Repo', () => {
           },
         },
       })
-      userRepo.dataSource = new MockDataSource(data)
+      userRepo.dataSource = new DataSourceMemory(data)
 
       const result = await userRepo.count({})
       expect(result).toBe(3)
@@ -68,12 +68,12 @@ describe('Repo', () => {
           },
         },
       })
-      userRepo.dataSource = new MockDataSource(data)
+      userRepo.dataSource = new DataSourceMemory(data)
 
       var userTimezoneRepo = new Repo({
         name: 'userTimezone',
       })
-      userTimezoneRepo.dataSource = new MockDataSource(data)
+      userTimezoneRepo.dataSource = new DataSourceMemory(data)
       userRepo.repos.userTimezone = userTimezoneRepo
 
       var docs = await userRepo.find()
@@ -116,7 +116,7 @@ describe('Repo', () => {
           { _id: '6', motherId: '6', name: 'Alison' },
         ],
       }
-      var dataSource = new MockDataSource(data)
+      var dataSource = new DataSourceMemory(data)
 
       var motherRepo = new Repo({
         name: 'mother',
@@ -167,12 +167,12 @@ describe('Repo', () => {
           },
         },
       })
-      userRepo.dataSource = new MockDataSource(data)
+      userRepo.dataSource = new DataSourceMemory(data)
 
       var userTimezoneRepo = new Repo({
         name: 'userTimezone',
       })
-      userTimezoneRepo.dataSource = new MockDataSource(data)
+      userTimezoneRepo.dataSource = new DataSourceMemory(data)
       userRepo.repos.userTimezone = userTimezoneRepo
 
       var docs = await userRepo.find()
@@ -207,12 +207,12 @@ describe('Repo', () => {
           },
         },
       })
-      userRepo.dataSource = new MockDataSource(data)
+      userRepo.dataSource = new DataSourceMemory(data)
 
       var userTimezoneRepo = new Repo({
         name: 'userTimezone',
       })
-      userTimezoneRepo.dataSource = new MockDataSource(data)
+      userTimezoneRepo.dataSource = new DataSourceMemory(data)
       userRepo.repos.userTimezone = userTimezoneRepo
 
       var docs = await userRepo.find()
@@ -261,7 +261,7 @@ describe('Repo', () => {
           { _id: '6', motherId: '6', name: 'Alison' },
         ],
       }
-      var dataSource = new MockDataSource(data)
+      var dataSource = new DataSourceMemory(data)
 
       var motherRepo = new Repo({
         name: 'mother',
@@ -367,7 +367,7 @@ describe('Repo', () => {
           name: String
         }
       });
-      userRepo.dataSource = new MockDataSource(data);
+      userRepo.dataSource = new DataSourceMemory(data);
 
       var userRepoStrict = new Repo({
         name: 'user',
@@ -377,7 +377,7 @@ describe('Repo', () => {
           name: String
         }
       });
-      userRepoStrict.dataSource = new MockDataSource(data);
+      userRepoStrict.dataSource = new DataSourceMemory(data);
 
       userRepo.insertOne(data.user[0]).catch(function(err){
         should(err).be.undefined();
@@ -419,7 +419,7 @@ describe('Repo', () => {
   describe('createIndexes()', () => {
     it('should throw when no indexes are configured', async () => {
       const repo = new Repo({ name: 'user', collectionName: 'user' })
-      repo.dataSource = new MockDataSource({})
+      repo.dataSource = new DataSourceMemory({})
       await expect(repo.createIndexes()).rejects.toThrow(
         'Repo "user" has no indexes configured'
       )
@@ -430,7 +430,7 @@ describe('Repo', () => {
         collectionName: 'user',
         indexes: {},
       })
-      repo.dataSource = new MockDataSource({})
+      repo.dataSource = new DataSourceMemory({})
       await expect(repo.createIndexes()).rejects.toThrow(
         'Repo "user" has no indexes configured'
       )
@@ -444,7 +444,7 @@ describe('Repo', () => {
           nameIndex: { spec: { name: 1 } },
         },
       })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       repo.dataSource = dataSource
       await repo.createIndexes()
       expect(dataSource.queryCount).toBe(2)
@@ -458,7 +458,7 @@ describe('Repo', () => {
         collectionName: 'user',
         autoIndex: true,
       })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       repo.dataSource = dataSource
       await repo.init()
       expect(dataSource.queryCount).toBe(0)
@@ -470,7 +470,7 @@ describe('Repo', () => {
         autoIndex: true,
         indexes: { emailIndex: { spec: { email: 1 } } },
       })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       repo.dataSource = dataSource
       await repo.init()
       expect(dataSource.queryCount).toBe(1)
@@ -482,7 +482,7 @@ describe('Repo', () => {
         autoIndex: false,
         indexes: { emailIndex: { spec: { email: 1 } } },
       })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       repo.dataSource = dataSource
       await repo.init()
       expect(dataSource.queryCount).toBe(0)
@@ -499,7 +499,7 @@ describe('Repo', () => {
       // attempted - but no modelManager is wired up, so any registry-path resolution would throw.
       repo.dataSource = new DataSourceDynamic()
 
-      const lease = new MockDataSource({})
+      const lease = new DataSourceMemory({})
       const context = new DataSourceContext().withActiveDataSource(
         'workspace',
         lease
@@ -513,7 +513,7 @@ describe('Repo', () => {
       const { DataSourceContext } = require('data-source/context')
 
       const repo = new Repo({ name: 'r1' })
-      const dataSource = new MockDataSource({})
+      const dataSource = new DataSourceMemory({})
       repo.dataSource = dataSource
 
       const context = new DataSourceContext()

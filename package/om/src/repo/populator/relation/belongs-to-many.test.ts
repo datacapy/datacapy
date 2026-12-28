@@ -1,6 +1,6 @@
 import { RelationBelongsToMany } from 'repo/populator/relation/belongs-to-many'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('RelationBelongsToMany', function () {
   it('should populate', async () => {
@@ -20,7 +20,7 @@ describe('RelationBelongsToMany', function () {
     const color = new Repo({
       name: 'color',
     })
-    color.dataSource = new MockDataSource(data)
+    color.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToMany()
     const docs = await repoPopulator.populate(
@@ -56,7 +56,7 @@ describe('RelationBelongsToMany', function () {
     const color = new Repo({
       name: 'color',
     })
-    color.dataSource = new MockDataSource(data)
+    color.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToMany()
     const docs = await repoPopulator.populate(
@@ -98,7 +98,7 @@ describe('RelationBelongsToMany', function () {
     const color = new Repo({
       name: 'color',
     })
-    color.dataSource = new MockDataSource(data)
+    color.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToMany()
     const docs = await repoPopulator.populate(
@@ -139,7 +139,7 @@ describe('RelationBelongsToMany', function () {
     const color = new Repo({
       name: 'color',
     })
-    color.dataSource = new MockDataSource(data)
+    color.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationBelongsToMany()
     const docs = await repoPopulator.populate(

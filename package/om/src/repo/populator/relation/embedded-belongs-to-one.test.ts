@@ -1,6 +1,6 @@
 import { RelationEmbeddedBelongsToOne } from 'repo/populator/relation/embedded-belongs-to-one'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('RelationEmbeddedBelongsToOne', function () {
   it('should populate', async () => {
@@ -27,7 +27,7 @@ describe('RelationEmbeddedBelongsToOne', function () {
     const recordCompany = new Repo({
       name: 'recordCompany',
     })
-    recordCompany.dataSource = new MockDataSource(data)
+    recordCompany.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationEmbeddedBelongsToOne()
     // See RepoPopulateRelation.normalizeOptions() comments for description of relation options
@@ -84,7 +84,7 @@ describe('RelationEmbeddedBelongsToOne', function () {
     const recordCompany = new Repo({
       name: 'recordCompany',
     })
-    recordCompany.dataSource = new MockDataSource(data)
+    recordCompany.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationEmbeddedBelongsToOne()
     // See RepoPopulateRelation.normalizeOptions() comments for description of relation options

@@ -1,6 +1,6 @@
 import { RelationEmbeddedHasMany } from 'repo/populator/relation/embedded-has-many'
 import Repo from 'repo'
-import MockDataSource from 'data-source/mock'
+import DataSourceMemory from 'data-source/memory'
 
 describe('RelationEmbeddedHasMany', () => {
   it('should populate', async () => {
@@ -26,7 +26,7 @@ describe('RelationEmbeddedHasMany', () => {
     const recordCompany = new Repo({
       name: 'recordCompany',
     })
-    recordCompany.dataSource = new MockDataSource(data)
+    recordCompany.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationEmbeddedHasMany()
     // See RepoPopulateRelation.normalizeOptions() comments for description of relation options
@@ -84,7 +84,7 @@ describe('RelationEmbeddedHasMany', () => {
     const recordCompany = new Repo({
       name: 'recordCompany',
     })
-    recordCompany.dataSource = new MockDataSource(data)
+    recordCompany.dataSource = new DataSourceMemory(data)
 
     const repoPopulator = new RelationEmbeddedHasMany()
     // See RepoPopulateRelation.normalizeOptions() comments for description of relation options
