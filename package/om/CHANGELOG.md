@@ -1,5 +1,77 @@
 # @datacapy/om
 
+## 3.0.0
+
+### Major Changes
+
+- 8675e80: The root export `tags` is now `tagsSchema`, with no alias.
+
+  - Replace `import type { tags as t } from '@datacapy/schema'` (or `om`,
+    `server`) with `import type { tagsSchema as t }`.
+  - The tags are also flat exports of the new `@datacapy/schema/tags` subpath.
+    Endpoint tags are likewise flat exports of `@datacapy/server/tags`.
+  - `@datacapy/schema` now has an `exports` map covering the package root,
+    `/tags`, `/dist/*` and `/package.json`. Other deep paths no longer resolve.
+
+### Minor Changes
+
+- 635b33a: Indexes on fields the schema types as `Date` now get the `timestamp`
+  type hint when none is set, so MySQL compares them as dates.
+
+  Existing columns are not altered. A date index created without a hint by an
+  earlier version stays text, so old and new databases can differ: drop the
+  index and its `gen_` column to have it rebuilt.
+
+- 530f348: Replace the `mock` datasource with a stateful in-memory datasource,
+  `DataSourceMemory` configured as `type: 'memory'`. Reads and writes now behave
+  like the database contract, with query operators, sorting, projection,
+  grouping, upsert operations, update operators, generated `_id` values, unique
+  indexes, bounded write history and documents, cleanup on `close()`, and
+  transaction leases. Duplicate-key errors now have one shape (`ER_DUP_ENTRY`,
+  errno 1062) on every datasource. The old `DataSourceMock` and `type: 'mock'`
+  config are removed; update imports and configs to `memory`.
+- 635b33a: New repo option `unknownQueryKeys: 'error'` rejects queries, updates
+  and deletes that filter on a top-level key the schema does not have. The
+  default, `'warn'`, behaves as before.
+- 635b33a: `Repo.withDataSource` is now public: it runs a callback with the
+  datasource and always releases it.
+
+### Patch Changes
+
+- 635b33a: Add a guide for coding agents at `docs/agent-guide.md` in each
+  package.
+- 635b33a: Document the public API: `Repo`, `Service`, `ModelManager`, the index
+  and relation builders and their traps.
+- 635b33a: Correct documentation that described `required()` as rejecting
+  `null`, named methods that do not exist, or installed a TypeScript version
+  codegen cannot use.
+- 635b33a: Keep doc comments in the published build, so editors and coding
+  agents see them in the type declarations.
+- 7ecf994: MySQL: a digit segment in a field path, such as `items.0.name`, now
+  indexes an array, as it does in MongoDB. It used to be read as an object key,
+  so on an array it matched nothing and writes were silently ignored.
+
+  Queries and updates on such paths that did nothing before now take effect.
+  Writing past the end of an array does nothing, `$unset` on an element leaves
+  `null`, `$rename` through an array element fails, and a path may have at most
+  4 such segments.
+
+- 635b33a: Repo configuration errors now name the repo and say how to fix it.
+- 635b33a: Fix the README and docs, which called `repo.insert`; the method is
+  `insertOne`. The quick start is now a checked example.
+- 635b33a: Fix repo calls inside a transaction releasing the transaction's own
+  registry reference, which let a dynamic datasource be evicted while in use.
+- 635b33a: Publish each package's `docs` and `CHANGELOG.md`, and make every link
+  in them resolve from an installed package.
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [8675e80]
+  - @datacapy/schema@3.0.0
+  - @datacapy/id@0.1.2
+
 ## 2.1.0
 
 ### Minor Changes

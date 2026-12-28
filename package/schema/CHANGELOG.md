@@ -1,5 +1,35 @@
 # @datacapy/schema
 
+## 3.0.0
+
+### Major Changes
+
+- 8675e80: The root export `tags` is now `tagsSchema`, with no alias.
+
+  - Replace `import type { tags as t } from '@datacapy/schema'` (or `om`,
+    `server`) with `import type { tagsSchema as t }`.
+  - The tags are also flat exports of the new `@datacapy/schema/tags` subpath.
+    Endpoint tags are likewise flat exports of `@datacapy/server/tags`.
+  - `@datacapy/schema` now has an `exports` map covering the package root,
+    `/tags`, `/dist/*` and `/package.json`. Other deep paths no longer resolve.
+
+### Patch Changes
+
+- 635b33a: Add a guide for coding agents at `docs/agent-guide.md` in each
+  package.
+- 635b33a: Document the public API: `SchemaBuilder`, `Schema` validation and the
+  difference between `required()` and `notNull()`.
+- 635b33a: Correct documentation that described `required()` as rejecting
+  `null`, named methods that do not exist, or installed a TypeScript version
+  codegen cannot use.
+- 635b33a: Keep doc comments in the published build, so editors and coding
+  agents see them in the type declarations.
+- 635b33a: Publish each package's `docs` and `CHANGELOG.md`, and make every link
+  in them resolve from an installed package.
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+  - @datacapy/id@0.1.2
+
 ## 2.2.1
 
 ### Patch Changes

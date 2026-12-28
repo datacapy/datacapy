@@ -1,5 +1,58 @@
 # @datacapy/server
 
+## 3.0.0
+
+### Major Changes
+
+- 8675e80: The root export `tags` is now `tagsSchema`, with no alias.
+
+  - Replace `import type { tags as t } from '@datacapy/schema'` (or `om`,
+    `server`) with `import type { tagsSchema as t }`.
+  - The tags are also flat exports of the new `@datacapy/schema/tags` subpath.
+    Endpoint tags are likewise flat exports of `@datacapy/server/tags`.
+  - `@datacapy/schema` now has an `exports` map covering the package root,
+    `/tags`, `/dist/*` and `/package.json`. Other deep paths no longer resolve.
+
+### Minor Changes
+
+- f5702ce: Failed requests no longer log request bodies, cookies or unlisted
+  headers, and log only the error name, message, code and stack instead of the
+  error object. Add `server.setRequestLogFormatter` to log a custom redacted
+  request shape.
+
+### Patch Changes
+
+- 635b33a: Add a guide for coding agents at `docs/agent-guide.md` in each
+  package.
+- 635b33a: Document the public API: `Server`, API configs, role assessors and
+  errors.
+- 635b33a: Correct documentation that described `required()` as rejecting
+  `null`, named methods that do not exist, or installed a TypeScript version
+  codegen cannot use.
+- 635b33a: Keep doc comments in the published build, so editors and coding
+  agents see them in the type declarations.
+- 85c9804: Require `mongodb` 7.10.1 or later.
+- 635b33a: Publish each package's `docs` and `CHANGELOG.md`, and make every link
+  in them resolve from an installed package.
+- 635b33a: A request that fails with a 4xx status, such as malformed JSON, is
+  answered with that status instead of 500.
+- 635b33a: A logger without `info()` no longer breaks `listen` and `shutdown`.
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [7ecf994]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [530f348]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [8675e80]
+  - @datacapy/om@3.0.0
+
 ## 2.0.4
 
 ### Patch Changes

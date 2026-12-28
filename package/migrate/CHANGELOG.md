@@ -1,5 +1,28 @@
 # @datacapy/migrate
 
+## 0.1.11
+
+### Patch Changes
+
+- 635b33a: Keep doc comments in the published build, so editors and coding agents see them in the type declarations.
+- 635b33a: Publish each package's `docs` and `CHANGELOG.md`, and make every link in them resolve from an installed package.
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [7ecf994]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [530f348]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [635b33a]
+- Updated dependencies [8675e80]
+  - @datacapy/om@3.0.0
+  - @datacapy/id@0.1.2
+
 ## 0.1.10
 
 ### Patch Changes

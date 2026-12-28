@@ -1,5 +1,14 @@
 # @datacapy/codegen
 
+## 0.3.1
+
+### Patch Changes
+
+- 635b33a: Add a guide for coding agents at `docs/agent-guide.md` in each package.
+- 635b33a: `datacapy-gen` says which TypeScript versions work when the installed one has no compiler API.
+- 635b33a: Keep doc comments in the published build, so editors and coding agents see them in the type declarations.
+- 635b33a: Publish each package's `docs` and `CHANGELOG.md`, and make every link in them resolve from an installed package.
+
 ## 0.3.0
 
 ### Minor Changes
