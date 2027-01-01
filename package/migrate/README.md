@@ -7,6 +7,7 @@ Database migration tool for @datacapy/om applications. Manage schema changes, da
 ## Features
 
 - **Multi-Datasource Support**: Migrate main databases, workspace-specific databases, or any custom datasource
+- **Logical Patch Roles**: Run patches for several logical datasources against one target database with `patchDataSourceNames`
 - **Transaction Safety**: Each patch runs in a transaction with automatic rollback on failure
 - **Version Tracking**: Track applied migrations in a metadata table
 - **Dry Run Mode**: Preview changes without applying them
@@ -145,7 +146,8 @@ export default async () => {
 ### Configuration Options
 
 - `modelManager`: **Required** - Existing ModelManager instance with configured datasources
-- `dataSourceName`: **Required** - Provided via CLI `--datasource` argument
+- `dataSourceName`: **Required** - The physical target datasource to connect to and store the meta table in. Provided via CLI `--datasource` argument. Also the default patch filter when `patchDataSourceNames` is omitted.
+- `patchDataSourceNames`: **Optional** - The list of patch role labels to select, matched against each patch class's own `dataSourceName` property (default `[dataSourceName]`). Useful when one physical datasource serves several roles, for example single-database deployments. Set it in the config file or programmatic config; there is no CLI flag.
 - `context`: **Optional** - Provided via CLI `--context` argument for dynamic datasources
 - `patchDirectory`: **Optional** - Directory containing patches (default: './migrate')
 - `targetVersion`: **Optional** - Target version to migrate to (default: latest)
@@ -301,6 +303,34 @@ export default class AddWorkspaceStatus implements DatabasePatchInterface {
 ## Multi-Datasource Migrations
 
 @datacapy/migrate supports migrating multiple datasources independently:
+
+### Multiple Patch Roles on One Target Database
+
+When one physical database serves several logical datasource roles, keep each patch's own
+`dataSourceName` property as its role label, then use `patchDataSourceNames` to choose which
+patch labels to run. `dataSourceName` on the config is the physical database that receives
+the meta table and resolves the connection:
+
+```typescript
+const config = {
+  modelManager,
+  dataSourceName: 'db', // Physical target database connection
+  patchDataSourceNames: ['db', 'workspace'], // Patch role labels to select
+  patchDirectory: './migrate',
+  metaTableName: 'migrationMeta',
+}
+
+await new MigrationManager(config).migrate()
+```
+
+In this example a patch class with `dataSourceName = 'workspace'` is selected because
+`'workspace'` is in `patchDataSourceNames`, but it executes against the `db` connection
+because that is the config's `dataSourceName`. Patches run in version order.
+
+Use a distinct `metaTableName` for each role stream if they need independent version
+histories; a single run over mixed roles shares one meta table.
+
+### Independent Datasources
 
 ### Main-Database Migrations
 

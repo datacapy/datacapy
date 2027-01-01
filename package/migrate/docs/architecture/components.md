@@ -13,7 +13,7 @@
 
 2. Scan
    ├── Discover patch files in directory
-   ├── Filter by dataSourceName
+   ├── Filter by patchDataSourceNames
    └── Sort by version chronologically
 
 3. Plan
@@ -51,10 +51,10 @@
 
 ```typescript
 interface DatabasePatchInterface {
-  version: string; // Unique identifier (e.g., "2024-02-05_1000")
-  description: string; // Human-readable description
-  dataSourceName: string; // Target datasource ('db', 'workspace', etc.)
-  update(modelManager: ModelManager): Promise<void>; // Migration logic
+  version: string // Unique identifier (e.g., "2024-02-05_1000")
+  description: string // Human-readable description
+  dataSourceName: string // Target datasource ('db', 'workspace', etc.)
+  update(modelManager: ModelManager): Promise<void> // Migration logic
 }
 ```
 

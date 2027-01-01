@@ -104,6 +104,30 @@ describe('DataSourceMysql', () => {
     })
   })
 
+  describe('schema cache invalidation', () => {
+    it('re-checks a table after raw DDL through execute()', async () => {
+      mockQuery.mockResolvedValueOnce([[{ count: 1 }], []])
+      expect(await dataSource.tableExists('survey')).toBe(true)
+
+      mockQuery.mockResolvedValueOnce([[], []])
+      await dataSource.execute('RENAME TABLE `legacySurvey` TO `survey`')
+
+      mockQuery.mockResolvedValueOnce([[{ count: 0 }], []])
+      expect(await dataSource.tableExists('survey')).toBe(false)
+    })
+
+    it('re-checks a table after drop()', async () => {
+      mockQuery.mockResolvedValueOnce([[{ count: 1 }], []])
+      expect(await dataSource.tableExists('survey')).toBe(true)
+
+      mockQuery.mockResolvedValueOnce([[], []])
+      await dataSource.drop('survey')
+
+      mockQuery.mockResolvedValueOnce([[{ count: 0 }], []])
+      expect(await dataSource.tableExists('survey')).toBe(false)
+    })
+  })
+
   describe('groupCount', () => {
     it('should group matching documents', async () => {
       jest.spyOn(dataSource, 'tableExists' as any).mockResolvedValue(true)

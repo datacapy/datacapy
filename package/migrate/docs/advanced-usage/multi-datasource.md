@@ -17,12 +17,12 @@ Patches targeting this datasource:
 
 ```typescript
 export default class InitMainIndexes implements DatabasePatchInterface {
-  version = "2024-02-05_1000";
-  description = "Initialize main-level indexes";
-  dataSourceName = "db"; // Targets main database
+  version = '2024-02-05_1000'
+  description = 'Initialize main-level indexes'
+  dataSourceName = 'db' // Targets main database
 
   async update(modelManager: ModelManager): Promise<void> {
-    const db = modelManager.getDataSource("db");
+    const db = modelManager.getDataSource('db')
     // Migrate main database
   }
 }
@@ -41,13 +41,13 @@ Patches targeting workspace datasources:
 
 ```typescript
 export default class AddWorkspaceFeature implements DatabasePatchInterface {
-  version = "2024-02-05_1100";
-  description = "Add feature to workspace database";
-  dataSourceName = "workspace"; // Targets workspace database
+  version = '2024-02-05_1100'
+  description = 'Add feature to workspace database'
+  dataSourceName = 'workspace' // Targets workspace database
 
   async update(modelManager: ModelManager): Promise<void> {
     // Repos are pre-wired to the workspace's actual datasource by the migration runner
-    const repo = modelManager.getRepo("myRepo");
+    const repo = modelManager.getRepo('myRepo')
     // Migrate this specific workspace's database
   }
 }
@@ -74,47 +74,47 @@ This requires implementing a `ContextResolver` in your application's configurati
 
 ```typescript
 // migrate.config.js
-import { ContextResolverWorkspace } from "./src/context/ContextResolverWorkspace";
-import { modelManager } from "./src/model-manager";
+import { ContextResolverWorkspace } from './src/context/ContextResolverWorkspace'
+import { modelManager } from './src/model-manager'
 
 export default async () => {
-  await modelManager.init();
+  await modelManager.init()
 
   // Create context resolver for wildcard pattern support
-  const mainDataSource = modelManager.getDataSource("db");
-  const contextResolver = new ContextResolverWorkspace(mainDataSource);
+  const mainDataSource = modelManager.getDataSource('db')
+  const contextResolver = new ContextResolverWorkspace(mainDataSource)
 
   return {
     modelManager,
     contextResolver, // Enable context lookup patterns
-    patchDirectory: "./migrate",
-  };
-};
+    patchDirectory: './migrate',
+  }
+}
 ```
 
 **ContextResolver implementation example:**
 
 ```typescript
 // src/context/ContextResolverWorkspace.ts
-import { ContextResolver } from "@datacapy/migrate";
-import { DataSourceInterface } from "@datacapy/om";
+import { ContextResolver } from '@datacapy/migrate'
+import { DataSourceInterface } from '@datacapy/om'
 
 export class ContextResolverWorkspace implements ContextResolver {
   constructor(private mainDataSource: DataSourceInterface) {}
 
   async resolve(pattern: string): Promise<Array<Record<string, string>>> {
-    if (pattern === "*") {
+    if (pattern === '*') {
       // Query all workspaces from main database
-      const workspaces = await this.mainDataSource.find("workspace", {});
+      const workspaces = await this.mainDataSource.find('workspace', {})
 
       // Convert to context value objects
       return workspaces.map((workspace) => ({
         workspaceId: workspace._id,
-      }));
+      }))
     }
 
     // Support other patterns as needed
-    throw new Error(`Unsupported context pattern: ${pattern}`);
+    throw new Error(`Unsupported context pattern: ${pattern}`)
   }
 }
 ```
@@ -175,6 +175,35 @@ When you run migrations for a specific datasource, only patches matching that da
 @datacapy/migrate --config ./migrate.config.js --datasource workspace --context workspaceId=abc123
 ```
 
+### Multiple Patch Roles on One Target Database
+
+If one physical database holds data for several logical datasource roles, keep each patch's
+own `dataSourceName` property as its role label, then use `patchDataSourceNames` to select
+which patch labels to apply. The config's `dataSourceName` is the physical database that
+resolves the connection and stores the meta table:
+
+```typescript
+export default async () => {
+  return {
+    modelManager,
+    dataSourceName: 'main', // Physical target database connection
+    patchDataSourceNames: ['main', 'workspace'], // Patch role labels to select
+    patchDirectory: './migrate',
+    metaTableName: 'migrationMeta',
+  }
+}
+```
+
+For example, a patch class with `dataSourceName = "workspace"` runs here because
+`patchDataSourceNames` includes `"workspace"`, but it executes against the `main` connection
+because that is the config's `dataSourceName`. `dataSourceName` / `--datasource` also
+resolves the target datasource and its meta table. `patchDataSourceNames` only decides which
+patches are selected.
+
+A run over several roles uses one meta table; run each role with its own `metaTableName`
+when they need independent version histories. There is no CLI flag for
+`patchDataSourceNames`, set it in the config file or programmatic config.
+
 ## Dynamic Context Resolution
 
 ### Using Context in Patches
@@ -183,18 +212,18 @@ Access context-specific data in your migrations:
 
 ```typescript
 export default class WorkspaceMigration implements DatabasePatchInterface {
-  version = "2024-02-06_1000";
-  description = "Migrate workspace-specific data";
-  dataSourceName = "workspace";
+  version = '2024-02-06_1000'
+  description = 'Migrate workspace-specific data'
+  dataSourceName = 'workspace'
 
   async update(modelManager: ModelManager): Promise<void> {
     // Repos are pre-wired to the workspace's actual datasource by the migration runner
-    const repo = modelManager.getRepo("survey");
+    const repo = modelManager.getRepo('survey')
 
-    console.log("Migrating workspace surveys...");
+    console.log('Migrating workspace surveys...')
 
     // Perform migration
-    await repo.updateMany({}, { $set: { status: "active" } });
+    await repo.updateMany({}, { $set: { status: 'active' } })
   }
 }
 ```

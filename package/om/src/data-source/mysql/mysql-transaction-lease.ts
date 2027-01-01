@@ -73,7 +73,11 @@ export class MysqlTransactionLease
 
   async execute(sql: string, values?: any[]): Promise<any> {
     this.assertOpen()
-    return this.connection.query(sql, values)
+    const result = await this.connection.query(sql, values)
+    if (/\b(?:ALTER|CREATE|DROP|RENAME|TRUNCATE)\b/i.test(sql)) {
+      this.parent.clearSchemaCaches()
+    }
+    return result
   }
 
   // Runs both statements on this lease's own already-dedicated connection - no separate
