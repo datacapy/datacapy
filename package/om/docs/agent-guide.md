@@ -74,15 +74,15 @@ main()
 
 ## Mistakes that give no error
 
-| Mistake                                                  | What happens                             | Do this                                              |
-| -------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------- |
-| Date index on a field the schema does not type as `Date` | MySQL compares text                      | `repib.asc('at').timestamp()`                        |
-| Expecting relations to load                              | They are left unset                      | `{ populate: { books: true } }` or `.autoPopulate()` |
-| Expecting private fields to be hidden                    | Reads return them                        | `{ filterPrivate: true }`                            |
-| Misspelling `dataSource`                                 | The first non-dynamic datasource is used | Check the name against `dataSources`                 |
-| Querying an encrypted field                              | The match is against ciphertext          | Query another field                                  |
-| `required()` to reject `null`                            | `null` is accepted                       | Add `.notNull()`                                     |
-| Reading a has-many relation you did not populate         | It can read as `[]`                      | Populate it, or drop the field                       |
+| Mistake                                                  | What happens                          | Do this                                                      |
+| -------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------ |
+| Date index on a field the schema does not type as `Date` | MySQL compares text                   | `repib.asc('at').timestamp()`                                |
+| Expecting relations to load                              | They are left unset                   | `{ populate: { books: true } }` or `.autoPopulate()`         |
+| Expecting private fields to be hidden                    | Reads return them                     | `{ filterPrivate: true }`                                    |
+| Misspelling `dataSource`                                 | `init()` throws an unknown role error | Check the name against `dataSources` and `dataSourceAliases` |
+| Querying an encrypted field                              | The match is against ciphertext       | Query another field                                          |
+| `required()` to reject `null`                            | `null` is accepted                    | Add `.notNull()`                                             |
+| Reading a has-many relation you did not populate         | It can read as `[]`                   | Populate it, or drop the field                               |
 
 ## Catch stale query keys
 

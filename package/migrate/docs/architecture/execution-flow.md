@@ -18,14 +18,14 @@ sequenceDiagram
     CLI->>MigMan: new MigrationManager(config)
     CLI->>MigMan: migrate()
 
-    MigMan->>DB: Initialize migrationMeta table
-    MigMan->>DB: SELECT MAX(version)
+    MigMan->>DB: Initialize migrationMeta table (per stream)
+    MigMan->>DB: SELECT MAX(version) WHERE stream = stream
     DB-->>MigMan: currentVersion
 
     MigMan->>Scanner: scanPatches()
     Scanner-->>MigMan: List of patches
 
-    MigMan->>MigMan: Filter by dataSourceName
+    MigMan->>MigMan: Filter by stream patchDataSourceNames
     MigMan->>MigMan: Determine patches to apply
 
     loop For each patch
@@ -102,8 +102,8 @@ Versions are compared as strings (lexicographic order):
 
 ```typescript
 // Chronological order
-"2024-02-05_0900" < "2024-02-05_1000" < "2024-02-05_1430";
-"2024-02-05_1430" < "2024-02-06_0900";
+'2024-02-05_0900' < '2024-02-05_1000' < '2024-02-05_1430'
+'2024-02-05_1430' < '2024-02-06_0900'
 ```
 
 ### Determining Patches to Apply
@@ -115,14 +115,14 @@ function getVersionsToApply(
   targetVersion: string,
 ): string[] {
   // Sort all versions chronologically
-  const sorted = allVersions.sort();
+  const sorted = allVersions.sort()
 
   // Filter: > currentVersion AND <= targetVersion
   return sorted.filter((v) => {
-    const afterCurrent = !currentVersion || v > currentVersion;
-    const beforeTarget = v <= targetVersion;
-    return afterCurrent && beforeTarget;
-  });
+    const afterCurrent = !currentVersion || v > currentVersion
+    const beforeTarget = v <= targetVersion
+    return afterCurrent && beforeTarget
+  })
 }
 ```
 
@@ -150,15 +150,15 @@ For regular datasources (like 'db'):
 const modelManager = new ModelManager({
   dataSources: [
     {
-      name: "db",
-      type: "mysql",
+      name: 'db',
+      type: 'mysql',
       config: { host, user, password, database },
     },
   ],
-});
+})
 
 // Resolved directly
-const dataSource = modelManager.getDataSource("db");
+const dataSource = modelManager.getDataSource('db')
 ```
 
 ### Dynamic Datasources
@@ -168,14 +168,14 @@ For context-specific databases (like workspace databases):
 ```typescript
 // Requires context
 const context = DataSourceContext.fromDataSources({
-  workspace: { lookupKey: "workspace-123" },
-});
+  workspace: { lookupKey: 'workspace-123' },
+})
 
 // Resolved dynamically
 const dataSource = await modelManager.getDataSourceDynamic(
-  "workspace",
-  context.getForDataSource("workspace"),
-);
+  'workspace',
+  context.getForDataSource('workspace'),
+)
 ```
 
 **Use Case:** Migrate individual workspace databases

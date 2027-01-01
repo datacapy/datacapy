@@ -7,6 +7,7 @@ Database migration tool for @datacapy/om applications. Manage schema changes, da
 ## Features
 
 - **Multi-Datasource Support**: Migrate main databases, workspace-specific databases, or any custom datasource
+- **Logical Patch Streams**: Run patches for several logical datasources against one target database with `streams`, each keeping its own version history
 - **Transaction Safety**: Each patch runs in a transaction with automatic rollback on failure
 - **Version Tracking**: Track applied migrations in a metadata table
 - **Dry Run Mode**: Preview changes without applying them
@@ -145,7 +146,9 @@ export default async () => {
 ### Configuration Options
 
 - `modelManager`: **Required** - Existing ModelManager instance with configured datasources
-- `dataSourceName`: **Required** - Provided via CLI `--datasource` argument
+- `dataSourceName`: **Required** - The physical target datasource to connect to and store the meta table in. Provided via CLI `--datasource` argument. Also the default stream name and patch filter when `streams` and `patchDataSourceNames` are omitted.
+- `streams`: **Optional** - Logical patch streams to run against the target datasource. Each entry has a `name` (recorded in the meta table), optional `patchDataSourceNames` (default `[name]`), and optional `legacyMetaTableName` whose history is imported into the stream. Use when one physical datasource serves several roles, for example single-database deployments. Set it in the config file or programmatic config.
+- `patchDataSourceNames`: **Optional** - Patch role labels selected by the default single stream (default `[dataSourceName]`).
 - `context`: **Optional** - Provided via CLI `--context` argument for dynamic datasources
 - `patchDirectory`: **Optional** - Directory containing patches (default: './migrate')
 - `targetVersion`: **Optional** - Target version to migrate to (default: latest)
@@ -302,6 +305,33 @@ export default class AddWorkspaceStatus implements DatabasePatchInterface {
 
 @datacapy/migrate supports migrating multiple datasources independently:
 
+### Multiple Patch Streams on One Target Database
+
+When one physical database serves several logical datasource roles, keep each patch's own
+`dataSourceName` property as its role label, then list the roles as `streams`. `dataSourceName`
+on the config is the physical database that resolves the connection and stores the one meta
+table; each stream keeps its own version history there:
+
+```typescript
+const config = {
+  modelManager,
+  dataSourceName: 'db', // Physical target database connection
+  streams: [{ name: 'db' }, { name: 'workspace', legacyMetaTableName: 'migrationMetaWorkspace' }],
+  patchDirectory: './migrate',
+  metaTableName: 'migrationMeta',
+}
+
+await new MigrationManager(config).migrate()
+```
+
+Each stream selects patches whose `dataSourceName` matches its `name` (or its own
+`patchDataSourceNames`), records meta rows with `stream: name`, and reads its current version
+scoped to that stream. A `legacyMetaTableName` imports rows from an older per-stream table on
+first use without rewriting that table. Uniqueness is scoped to `(stream, version)`; records
+written before streams existed are claimed by the stream named after `dataSourceName`.
+
+### Independent Datasources
+
 ### Main-Database Migrations
 
 Migrate the main database:
@@ -407,6 +437,7 @@ Migration status is tracked in a `migrationMeta` table (customisable via `metaTa
 
 ```javascript
 {
+  stream: 'db', // Logical patch stream, unique with version
   version: '2024-02-05_1430',
   description: 'Add users table',
   appliedAt: new Date('2024-02-05T14:30:00Z'),
@@ -419,8 +450,8 @@ Migration status is tracked in a `migrationMeta` table (customisable via `metaTa
 ```typescript
 import { MetaTable } from '@datacapy/migrate'
 
-// Get current database version
-const metaTable = new MetaTable(dataSource, 'migrationMeta')
+// Get current database version for a stream (default stream is 'default')
+const metaTable = new MetaTable(dataSource, 'migrationMeta', 'account')
 const currentVersion = await metaTable.getCurrentVersion()
 console.log(`Current version: ${currentVersion}`)
 

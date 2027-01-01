@@ -23,6 +23,10 @@ export interface DataSourceMysqlConfig extends PoolOptions {
   ensureDatabase?: boolean
 }
 
+// Raw SQL passed through execute() can change schema behind the schema-existence
+// caches, unlike the typed DDL methods which update them themselves.
+const DDL_STATEMENT = /\b(?:ALTER|CREATE|DROP|RENAME|TRUNCATE)\b/i
+
 // Config keys that are consumed by DataSourceMysql itself and are not recognised by mysql2's
 // createPool() - must be stripped before the config is passed to createPool, otherwise mysql2
 // logs a deprecation warning now and will throw in a future version. Keep this list in sync with
@@ -120,7 +124,9 @@ export class DataSourceMysql
   }
 
   async execute(sql: string, values?: any[]): Promise<any> {
-    return this.query(sql, values)
+    const result = await this.query(sql, values)
+    if (DDL_STATEMENT.test(sql)) this.schemaManager.clearCaches()
+    return result
   }
 
   async bulkWrite(
@@ -283,6 +289,7 @@ export class DataSourceMysql
   async drop(tableName: string): Promise<any> {
     const sql = this.sqlBuilder.buildDropTableQuery(tableName)
     await this.query(sql)
+    this.schemaManager.clearCaches()
   }
 
   async columnExists(tableName: string, columnName: string): Promise<boolean> {
@@ -322,11 +329,19 @@ export class DataSourceMysql
   }
 
   async dropIndex(tableName: string, indexName: string): Promise<any> {
-    return this.schemaManager.dropIndex(tableName, indexName)
+    const result = await this.schemaManager.dropIndex(tableName, indexName)
+    this.schemaManager.clearCaches()
+    return result
   }
 
   async dropIndexes(tableName: string): Promise<any> {
-    return this.schemaManager.dropIndexes(tableName)
+    const result = await this.schemaManager.dropIndexes(tableName)
+    this.schemaManager.clearCaches()
+    return result
+  }
+
+  clearSchemaCaches(): void {
+    this.schemaManager.clearCaches()
   }
 
   async tableExists(tableName: string): Promise<boolean> {

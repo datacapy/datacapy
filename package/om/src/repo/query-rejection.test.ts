@@ -7,7 +7,7 @@ import { Repo } from './repo'
 describe('Repo query rejection', () => {
   const buildRepo = async () => {
     const modelManager = new ModelManager({
-      dataSources: [new DataSourceMemory({ user: [{ _id: '1' }] })],
+      defaultDataSource: 'db',
       repos: [
         new Repo({
           name: 'user',
@@ -21,6 +21,10 @@ describe('Repo query rejection', () => {
         } as never),
       ],
     } as never)
+    modelManager.addDataSource(
+      'db',
+      new DataSourceMemory({ user: [{ _id: '1' }] })
+    )
     await modelManager.init()
     return modelManager.getRepo('user')
   }

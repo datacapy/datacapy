@@ -2,7 +2,15 @@ import ModelManager from 'model-manager'
 import Repo from 'repo'
 import Service from 'service'
 import DataSourceMemory from 'data-source/memory'
+import DataSourceDynamic from 'data-source/dynamic'
+import { DataSourceContext } from 'data-source/context'
 import Schema from '@datacapy/schema'
+
+function modelManagerWithDefault(): ModelManager {
+  const modelManager = new ModelManager({ defaultDataSource: 'db' })
+  modelManager.addDataSource('db', new DataSourceMemory({}))
+  return modelManager
+}
 
 describe('ModelManager', () => {
   describe('init()', () => {
@@ -23,14 +31,113 @@ describe('ModelManager', () => {
         const person = new Repo({ name: 'person' })
         expect(person.config.dataSource).toBe('')
 
-        const modelManager = new ModelManager()
-        const dataSource = new DataSourceMemory({})
-        modelManager.dataSources = { db: dataSource }
+        const modelManager = modelManagerWithDefault()
+        const dataSource = modelManager.getDataSource('db')
         modelManager.addRepo(person)
         await modelManager.init()
 
         expect(person.dataSource).toEqual(dataSource)
         expect(person.config.dataSource).toBe('db')
+      })
+    })
+    describe('datasource bindings', () => {
+      it('resolves an aliased role to its configured target and rewrites config.dataSource', async () => {
+        const person = new Repo({ name: 'person', dataSource: 'project' })
+        const account = new DataSourceMemory({})
+        const modelManager = new ModelManager({
+          defaultDataSource: 'account',
+          dataSourceAliases: { project: 'account' },
+        })
+        modelManager.addDataSource('account', account)
+        modelManager.addRepo(person)
+        await modelManager.init()
+
+        expect(person.dataSource).toBe(account)
+        expect(person.config.dataSource).toBe('account')
+      })
+      it('throws on an unknown datasource role during init', async () => {
+        const person = new Repo({ name: 'person', dataSource: 'unknown' })
+        const modelManager = modelManagerWithDefault()
+        modelManager.addRepo(person)
+
+        await expect(modelManager.init()).rejects.toThrow(
+          'Unknown datasource role "unknown"'
+        )
+      })
+      it('throws when an alias points to an missing datasource', async () => {
+        const person = new Repo({ name: 'person', dataSource: 'project' })
+        const modelManager = new ModelManager({
+          defaultDataSource: 'account',
+          dataSourceAliases: { project: 'missing' },
+        })
+        modelManager.addDataSource('account', new DataSourceMemory({}))
+        modelManager.addRepo(person)
+
+        await expect(modelManager.init()).rejects.toThrow(
+          'Datasource role "project" aliases "missing"'
+        )
+      })
+      it('throws when a repo declares no dataSource and no default is configured', async () => {
+        const person = new Repo({ name: 'person' })
+        const modelManager = new ModelManager()
+        modelManager.addDataSource('db', new DataSourceMemory({}))
+        modelManager.addRepo(person)
+
+        await expect(modelManager.init()).rejects.toThrow(
+          'No default datasource configured'
+        )
+      })
+      it('throws when defaultDataSource names an missing datasource', async () => {
+        const person = new Repo({ name: 'person' })
+        const modelManager = new ModelManager({ defaultDataSource: 'missing' })
+        modelManager.addDataSource('db', new DataSourceMemory({}))
+        modelManager.addRepo(person)
+
+        await expect(modelManager.init()).rejects.toThrow(
+          'Default datasource "missing" is not configured'
+        )
+      })
+      it('tracks dynamic repos and skips static init', async () => {
+        const project = new Repo({ name: 'survey', dataSource: 'project' })
+        const modelManager = new ModelManager({
+          defaultDataSource: 'account',
+          dataSourceAliases: {},
+        })
+        modelManager.addDataSource('account', new DataSourceMemory({}))
+        modelManager.addDataSource('project', new DataSourceDynamic())
+        modelManager.addRepo(project)
+        await modelManager.init()
+
+        expect(project.config.dataSource).toBe('project')
+        expect(project.dataSource?.isDynamic?.()).toBe(true)
+        expect(modelManager.dynamicRepos).toContain('survey')
+      })
+      it('binds transaction leases to the resolved configured datasource name', async () => {
+        const person = new Repo({ name: 'person', dataSource: 'project' })
+        const account = new DataSourceMemory({})
+        const lease = {
+          transactionCommit: jest.fn().mockResolvedValue(undefined),
+          transactionRollback: jest.fn().mockResolvedValue(undefined),
+        }
+        jest
+          .spyOn(account, 'transactionStart')
+          .mockResolvedValue(lease as never)
+        const modelManager = new ModelManager({
+          defaultDataSource: 'account',
+          dataSourceAliases: { project: 'account' },
+        })
+        modelManager.addDataSource('account', account)
+        modelManager.addRepo(person)
+        await modelManager.init()
+
+        await person.transaction(
+          new DataSourceContext(),
+          async (txContext, tx) => {
+            expect(tx).toBe(lease)
+            expect(txContext.getActiveDataSource('account')).toBe(tx)
+            expect(txContext.getActiveDataSource('project')).toBeUndefined()
+          }
+        )
       })
     })
     describe('initSchemas()', () => {
@@ -80,7 +187,7 @@ describe('ModelManager', () => {
         expect(userRepo.constructors.Order).toBeUndefined()
         expect(userRepo.constructors.Post).toBeUndefined()
 
-        const modelManager = new ModelManager()
+        const modelManager = modelManagerWithDefault()
         modelManager.addConstructor(Order)
         modelManager.addConstructor(Post)
         modelManager.addRepo(userRepo)
@@ -97,7 +204,7 @@ describe('ModelManager', () => {
         expect(userRepo.schemas.user).toBeUndefined()
         expect(userRepo.schemas.order).toBeUndefined()
 
-        const modelManager = new ModelManager()
+        const modelManager = modelManagerWithDefault()
         modelManager.addSchema(userSchema)
         modelManager.addSchema(orderSchema)
         modelManager.addRepo(userRepo)
@@ -113,7 +220,7 @@ describe('ModelManager', () => {
         expect(userRepo.repos.user).toBeUndefined()
         expect(userRepo.repos.order).toBeUndefined()
 
-        const modelManager = new ModelManager()
+        const modelManager = modelManagerWithDefault()
         modelManager.addRepo(userRepo)
         modelManager.addRepo(orderRepo)
         await modelManager.init()
@@ -129,7 +236,7 @@ describe('ModelManager', () => {
         expect(userRepo.services.order).toBeUndefined()
         expect(userRepo.services.signup).toBeUndefined()
 
-        const modelManager = new ModelManager()
+        const modelManager = modelManagerWithDefault()
         modelManager.addService(orderService)
         modelManager.addService(signupService)
         modelManager.addRepo(userRepo)
@@ -148,7 +255,7 @@ describe('ModelManager', () => {
         expect(checkoutService.repos.person).toBeUndefined()
         expect(checkoutService.repos.post).toBeUndefined()
 
-        const modelManager = new ModelManager()
+        const modelManager = modelManagerWithDefault()
         modelManager.addRepo(person)
         modelManager.addRepo(post)
         modelManager.addService(checkoutService)

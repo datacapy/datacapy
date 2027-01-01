@@ -44,8 +44,9 @@ export interface RepoConfig {
   /** Name used to register and look up the repo. */
   name?: string
   /**
-   * Name of a datasource configured on `ModelManager`. A name that matches none is not an error:
-   * the repo silently uses the first non-dynamic datasource.
+   * Logical datasource role resolved against `ModelManager`'s configured datasources (directly or
+   * through one `dataSourceAliases` hop). Unset uses `defaultDataSource`. An unresolved role throws
+   * during `init()`.
    */
   dataSource?: string
   /** Collection or table name. Defaults to `name`. */

@@ -9,15 +9,17 @@
 ```
 1. Initialize
    ├── Resolve target datasource
-   └── Initialize migrationMeta table
+   └── For each stream:
+       ├── Initialize migrationMeta table
+       └── Import legacy stream history if configured
 
 2. Scan
    ├── Discover patch files in directory
-   ├── Filter by dataSourceName
+   ├── Filter by the stream's patchDataSourceNames
    └── Sort by version chronologically
 
 3. Plan
-   ├── Get current version from migrationMeta
+   ├── Get current version from migrationMeta for the stream
    ├── Determine target version
    └── Calculate patches to apply
 
@@ -27,11 +29,11 @@
    │   ├── Begin transaction
    │   ├── Call update(modelManager)
    │   ├── Commit or rollback
-   │   └── Record in migrationMeta
+   │   └── Record in migrationMeta with the stream
    └── Return summary with counts, duration, errors
 
 5. Report
-   └── Return summary with counts, duration, errors
+   └── Merge stream summaries into one result
 ```
 
 **Key Classes:**
@@ -51,10 +53,10 @@
 
 ```typescript
 interface DatabasePatchInterface {
-  version: string; // Unique identifier (e.g., "2024-02-05_1000")
-  description: string; // Human-readable description
-  dataSourceName: string; // Target datasource ('db', 'workspace', etc.)
-  update(modelManager: ModelManager): Promise<void>; // Migration logic
+  version: string // Unique identifier (e.g., "2024-02-05_1000")
+  description: string // Human-readable description
+  dataSourceName: string // Target datasource ('db', 'workspace', etc.)
+  update(modelManager: ModelManager): Promise<void> // Migration logic
 }
 ```
 
@@ -82,7 +84,8 @@ migrate/
 
 ```javascript
 {
-  version: '2024-02-05_1430',          // Migration version (primary key)
+  stream: 'account',                  // Logical patch stream (unique with version)
+  version: '2024-02-05_1430',          // Migration version
   description: 'Add users table',      // Description
   appliedAt: new Date('2024-02-05...'), // Timestamp
   duration: 150                        // Execution time (ms)
@@ -91,10 +94,10 @@ migrate/
 
 **Example Data:**
 
-| version         | description                 | appliedAt           | duration |
-| --------------- | --------------------------- | ------------------- | -------- |
-| 2024-02-05_1000 | Initialize database indexes | 2024-02-05 10:30:00 | 1245     |
-| 2024-02-05_1001 | Seed subscription tiers     | 2024-02-05 10:30:02 | 523      |
+| stream  | version         | description                 | appliedAt           | duration |
+| ------- | --------------- | --------------------------- | ------------------- | -------- |
+| account | 2024-02-05_1000 | Initialize database indexes | 2024-02-05 10:30:00 | 1245     |
+| project | 2024-02-05_1001 | Seed subscription tiers     | 2024-02-05 10:30:02 | 523      |
 
 ## Related Documentation
 

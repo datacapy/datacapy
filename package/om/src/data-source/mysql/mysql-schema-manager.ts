@@ -29,6 +29,13 @@ export class MysqlSchemaManager {
 
   constructor(private deps: MysqlSchemaManagerDeps) {}
 
+  clearCaches(): void {
+    this.columnExistsCache.clear()
+    this.preciseDateColumnCache.clear()
+    this.indexExistsCache.clear()
+    this.tableExistsCache.clear()
+  }
+
   formatNestedColumnName(field: string): string {
     return field.replace(/\./g, '_')
   }

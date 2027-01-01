@@ -24,6 +24,10 @@ export interface ModelManagerConfigDataSource {
 
 export interface ModelManagerConfig {
   dataSources?: Array<ModelManagerConfigDataSource>
+  /** Configured datasource for repos that declare no `dataSource`. */
+  defaultDataSource?: string
+  /** One-hop logical role to configured datasource name, e.g. `{ project: 'account' }`. */
+  dataSourceAliases?: Record<string, string>
   constructors?: { [key: string]: any } | Array<any>
   schemas?: { [key: string]: Schema } | Array<Schema>
   repos?: { [key: string]: Repo<any> } | Array<Repo<any>>
@@ -314,28 +318,49 @@ export class ModelManager {
     })
   }
 
-  async initRepos() {
-    // Find first non-dynamic datasource as default. Order must come from the
-    // declared config order (this.config.dataSources), not from
-    // Object.keys(this.dataSources) - datasources connect concurrently in
-    // loadDataSources() via Promise.all, so insertion order into
-    // this.dataSources is whichever connect() resolves first, not the order
-    // they were declared in. Falling back to declaration order for a name
-    // that never made it into this.dataSources (e.g. failed to connect) is
-    // fine here too, since the `else if` below re-checks with `!== undefined`.
-    const configuredDataSourceNames = (this.config.dataSources ?? [])
-      .map((ds) => ds.name)
-      .filter((name): name is string => name !== undefined)
-    const dataSourceNames =
-      configuredDataSourceNames.length > 0
-        ? configuredDataSourceNames
-        : Object.keys(this.dataSources)
-    const defaultDataSourceName = dataSourceNames.find(
-      (name) => !this.dataSources[name]?.isDynamic?.()
-    )
+  /**
+   * Resolve a logical datasource role to a configured datasource name.
+   * An unset role (undefined or empty string) resolves to `defaultDataSource`.
+   * Named roles resolve directly or through a single `dataSourceAliases` hop.
+   */
+  resolveDataSourceName(role?: string): string {
+    if (role === undefined || role === '') {
+      const defaultName = this.config.defaultDataSource
+      if (defaultName === undefined || defaultName === '') {
+        throw new Error(
+          'No default datasource configured. Set ModelManagerConfig.defaultDataSource or declare a repo dataSource.'
+        )
+      }
+      if (!this.dataSources[defaultName]) {
+        throw new Error(
+          `Default datasource "${defaultName}" is not configured. Available datasources: ${Object.keys(this.dataSources).join(', ') || '(none)'}`
+        )
+      }
+      return defaultName
+    }
 
+    if (this.dataSources[role]) {
+      return role
+    }
+
+    const alias = this.config.dataSourceAliases?.[role]
+    if (alias !== undefined) {
+      if (!this.dataSources[alias]) {
+        throw new Error(
+          `Datasource role "${role}" aliases "${alias}", which is not configured. Available datasources: ${Object.keys(this.dataSources).join(', ') || '(none)'}`
+        )
+      }
+      return alias
+    }
+
+    throw new Error(
+      `Unknown datasource role "${role}". Available datasources: ${Object.keys(this.dataSources).join(', ') || '(none)'}`
+    )
+  }
+
+  async initRepos() {
     var promises: Promise<void>[] = []
-    Object.values(this.repos).forEach(async (repo) => {
+    for (const repo of Object.values(this.repos)) {
       // We inject the main config object into every repo so it can access global config values
       repo.config.model = this.config
       repo.setLogger(this.logger)
@@ -348,29 +373,20 @@ export class ModelManager {
       // Inject ModelManager reference for dynamic datasource resolution
       repo.setModelManager(this)
 
-      // Data sources are injected into repos
-      if (
-        repo.config.dataSource !== undefined &&
-        this.dataSources[repo.config.dataSource]
-      ) {
-        repo.dataSource = this.dataSources[repo.config.dataSource]
+      const resolvedName = this.resolveDataSourceName(repo.config.dataSource)
+      // Keep config.dataSource (the name) in sync with the resolved instance -
+      // repo.transaction() and dynamic lookups read this string directly.
+      repo.config.dataSource = resolvedName
+      repo.dataSource = this.dataSources[resolvedName]
 
-        // Skip initialization for dynamic datasources
-        if (repo.dataSource.isDynamic?.()) {
-          this.dataSourceManager.trackDynamicRepo(repo.getName())
-          return
-        }
-      } else if (defaultDataSourceName !== undefined) {
-        repo.dataSource = this.dataSources[defaultDataSourceName]
-        // Keep config.dataSource (the name) in sync with the instance just assigned -
-        // repo.transaction() reads this string directly rather than the resolved
-        // instance, and throws "No dataSource configured" if it's left empty, even
-        // though ordinary find/create/updateOne calls work fine via repo.dataSource.
-        repo.config.dataSource = defaultDataSourceName
+      // Skip initialization for dynamic datasources
+      if (repo.dataSource.isDynamic?.()) {
+        this.dataSourceManager.trackDynamicRepo(repo.getName())
+        continue
       }
 
       promises.push(repo.init())
-    })
+    }
     return await Promise.all(promises)
   }
 
